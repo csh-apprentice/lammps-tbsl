@@ -276,6 +276,9 @@ void RegKMSphere::shape_update()
     pB_old=pB;
     pb=-stress/(3.0*volume)*101325;
   }
+  // Gas-side shell pressure -> liquid-side wall pressure, in Pa. SLRK4 and
+  // calf2 consume this liquid pressure and its history; do not apply the
+  // surface-tension/viscous jump a second time inside the KM equation.
   pB=pb-(2*sigma/(radius*1e-10)+4.0*miu*(vradius*1e5)/(radius*1e-10));
 
   // // log down the old pressure
@@ -508,7 +511,7 @@ void RegKMSphere::SLRK4(const double pressure,const double pressure_old)
   double k3y1=vradius*1e5+(h*k2y2/2.0);
   double k3y2=calf2(current_t+h/2.0,radius*1e-10+h/2.0*k2y1,vradius*1e5+h/2.0*k2y2,pressure,pressure_old);
 
-  double k4y1=vradius*1e5+(h*k3y1);
+  double k4y1=vradius*1e5+(h*k3y2);
   double k4y2=calf2(current_t+h,radius*1e-10+h*k3y1,vradius*1e5+h*k3y2,pressure,pressure_old);
   
   radius=radius+h/6.0*(k1y1+2.0*k2y1+2.0*k3y1+k4y1)*1e10;
@@ -525,16 +528,22 @@ void RegKMSphere::SLRK4(const double pressure,const double pressure_old)
 
 double RegKMSphere::calf2(double update_t, double update_radius, double update_vradius, double pressure, double pressure_old)
 {
-  // the units of the input should be standard
-  double h=(update->dt*1e-15/force->femtosecond);
-  double diffpress=(pressure-pressure_old)/h;
-  double f2=-((3.0*powint(update_vradius,2)*(update_vradius/(3.0*CB) - 1.0))/2.0 - ((update_vradius/CB + 1)*(Pinfty - pressure - PA*sin(w*(update_t + update_radius/CB)) \
-  + (2.0*sigma)/update_radius + (4.0*update_vradius*miu)/update_radius) - (update_radius*(diffpress + (2.0*update_vradius*sigma)/powint(update_radius,2) + (4.0*powint(update_vradius,2)*miu)/powint(update_radius,2) \
-  + PA*w*cos(w*(update_t + update_radius/CB))*(update_vradius/CB + 1)))/CB)/rho)\
-  /(update_radius*(update_vradius/CB - 1.0) - (4.0*miu)/(CB*rho));
-
-  //return standard output
-  return f2;
+  // SI units. pressure and pressure_old are LIQUID-side P_B, including the
+  // interfacial stress jump already applied by shape_update(). Its finite
+  // difference therefore includes the history of both interface terms.
+  // Retain the existing staggered pressure sampling/RK-stage convention.
+  const double h = update->dt*1e-15/force->femtosecond;
+  const double dpBdt = (pressure-pressure_old)/h;
+  const double mach = update_vradius/CB;
+  const double phase = w*(update_t+update_radius/CB);
+  const double driving_pressure = -PA*sin(phase);
+  const double driving_derivative = -PA*w*cos(phase)*(1.0+mach);
+  const double pressure_term = (1.0+mach)*(pressure-Pinfty-driving_pressure)/rho;
+  const double radiation_term = update_radius*(dpBdt-driving_derivative)/(rho*CB);
+  const double inertia_term = 1.5*update_vradius*update_vradius*(1.0-mach/3.0);
+  // No implicit 4*mu/(rho*C) term: that term belongs to the alternative
+  // gas-pressure formulation, where dP_B/dt is expanded analytically.
+  return (pressure_term+radiation_term-inertia_term)/(update_radius*(1.0-mach));
 }
 
 void RegKMSphere::SLRK4(const double pressure,const double pressure_old, const double Tbl, const double Tbl_old)
@@ -561,7 +570,7 @@ void RegKMSphere::SLRK4(const double pressure,const double pressure_old, const d
   double k3y2=calf2(current_t+h/2.0,radius*1e-10+h/2.0*k2y1,vradius*1e5+h/2.0*k2y2,pressure,pressure_old);
   double k3y3=calf3(current_t+h/2.0,radius*1e-10+h/2.0*k2y1,vradius*1e5+h/2.0*k2y2,SL_delta*1e-10+h/2.0*k2y3,Tbl,Tbl_old);
 
-  double k4y1=vradius*1e5+(h*k3y1);
+  double k4y1=vradius*1e5+(h*k3y2);
   double k4y2=calf2(current_t+h,radius*1e-10+h*k3y1,vradius*1e5+h*k3y2,pressure,pressure_old);
   double k4y3=calf3(current_t+h,radius*1e-10+h*k3y1,vradius*1e5+h*k3y2,SL_delta*1e-10+h*k3y3,Tbl,Tbl_old);
   

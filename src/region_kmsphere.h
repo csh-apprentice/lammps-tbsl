@@ -89,7 +89,7 @@ class RegKMSphere : public Region {
 
   // restart strategy
   double pb_init=0.0;
-  double pB_old_init=0.0;
+  double pB_old_init=0.0;  // previous liquid-side wall pressure P_B [Pa]
 
 
   
@@ -98,6 +98,7 @@ class RegKMSphere : public Region {
   void variable_check();
   void delta_update();
   void SLRK4(double pressure, double pressure_old);
+  // Both pressure arguments are liquid-side wall pressures P_B [Pa].
   double calf2(double update_t, double update_radius, double update_vradius, double pressure, double pressure_old);
   // contains delta
   void SLRK4(double pressure, double pressure_old, double Tbl, double Tbl_old);
