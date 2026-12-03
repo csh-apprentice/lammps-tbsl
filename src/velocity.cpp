@@ -20,6 +20,7 @@
 #include "domain.h"
 #include "error.h"
 #include "fix.h"
+#include "force.h"
 #include "group.h"
 #include "input.h"
 #include "lattice.h"
@@ -281,17 +282,10 @@ void Velocity::create(double t_desired, int seed)
         vx = random->gaussian();
         vy = random->gaussian();
         vz = random->gaussian();
-      } else { //YOUNG set to sphere uniform for testing 
-        
-        double theta=2*M_PI*random->uniform();
-        vz=2*random->uniform()-1;
-        vx=sqrt(1.0-vz*vz)*cos(theta);
-        vy=sqrt(1.0-vz*vz)*sin(theta);
-        /*
-        vx = random->uniform() - 0.5;
-        vy = random->uniform() - 0.5;
-        vz = random->uniform() - 0.5;
-        */
+      } else { // YOUNG: Maxwell-Boltzmann at the local temperature (scaled in rescale_young)
+        vx = random->gaussian();
+        vy = random->gaussian();
+        vz = random->gaussian();
       }
       m = atom->map(i);
       if (m >= 0 && m < nlocal) {
@@ -761,29 +755,50 @@ void Velocity::rescale_young(double Told, double Tinfty)
 {
   if (Told == 0.0) error->all(FLERR,"Attempting to rescale a 0.0 temperature");
 
-  double factor = 0.0;
-  double Tnew=0.0; 
-  double r=0.0;
+  // Maxwell-Boltzmann at the Kwak temperature profile T(r), no bulk flow.
+  // Incoming v: independent Gaussian components at the uniform temperature Told.
+  //  1. scale each atom to T(r); 2. remove the centre-of-mass velocity; 3. scale all atoms by one factor so that the
+  //  total thermal energy equals the intended sum of 3/2 k g T(r_i) over 3N-3 degrees of freedom.
 
   double **v = atom->v;
   double **x = atom->x;
+  double *rmass = atom->rmass;
+  double *mass = atom->mass;
+  int *type = atom->type;
   int *mask = atom->mask;
   int nlocal = atom->nlocal;
-  //double debug=B/A*(-1.0+sqrt(pow((1.0+A/B*Tb0),2)-2*eta*(A/B)*(Tbl-Tinfty)*1.0));
-  //debug=B/A*(-1+(1.0+A/B*Tb0));
-  //utils::logmesg(lmp, "Rescale Young:  Tnew is {}!\n",debug);
 
+  double loc[2] = {0.0, 0.0}, all[2];   // sum of T(r_i), number of atoms
   for (int i = 0; i < nlocal; i++)
     if (mask[i] & groupbit) {
-      r=sqrt(x[i][0]*x[i][0]+x[i][1]*x[i][1]+x[i][2]*x[i][2]);
-      Tnew=B/A*(-1+sqrt(pow((1.0+A/B*Tb0),2)-2*eta*(A/B)*(Tbl-Tinfty)*pow(r/Rb,2)));
-      //Tnew=B/A*(-1+sqrt(pow((1.0+A/B*Tb0),2)-2*eta*(A/B)*(Tbl-Tinfty)*1.0));
-      //Tnew=Tbl;
-      factor=sqrt(ensem_scale*Tnew/Told);
-      //factor*=0.1;
+      const double r = sqrt(x[i][0]*x[i][0]+x[i][1]*x[i][1]+x[i][2]*x[i][2]);
+      const double Tnew = B/A*(-1+sqrt(pow((1.0+A/B*Tb0),2)-2*eta*(A/B)*(Tbl-Tinfty)*pow(r/Rb,2)));
+      const double factor = sqrt(ensem_scale*Tnew/Told);
       v[i][0] *= factor;
       v[i][1] *= factor;
       v[i][2] *= factor;
+      loc[0] += ensem_scale*Tnew;
+      loc[1] += 1.0;
+    }
+  MPI_Allreduce(loc,all,2,MPI_DOUBLE,MPI_SUM,world);
+
+  const bool mom = momentum_flag && all[1] > 1.0;
+  if (mom) zero_momentum();
+
+  double ke = 0.0, keall;
+  for (int i = 0; i < nlocal; i++)
+    if (mask[i] & groupbit) {
+      const double mi = rmass ? rmass[i] : mass[type[i]];
+      ke += mi*(v[i][0]*v[i][0]+v[i][1]*v[i][1]+v[i][2]*v[i][2]);
+    }
+  MPI_Allreduce(&ke,&keall,1,MPI_DOUBLE,MPI_SUM,world);
+  const double target = 3.0*force->boltz*all[0]*(mom ? (all[1]-1.0)/all[1] : 1.0);
+  const double f = sqrt(target/(force->mvv2e*keall));
+  for (int i = 0; i < nlocal; i++)
+    if (mask[i] & groupbit) {
+      v[i][0] *= f;
+      v[i][1] *= f;
+      v[i][2] *= f;
     }
 }
 
