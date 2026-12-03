@@ -68,6 +68,12 @@ class Region : protected Pointers {
   double pB_old;  //current pressure
   double pB;  //pressure of the current region (from outside), only ussed in SL mode
   double pb;  // pressure of the wall from inside
+  // pressure channel set by fix wall/mdhb each step before prematch(), read in shape_update()
+  int SL_coupling=0;       // 0 = wall-shell virial (published behaviour), 1 = wall force
+  double SL_wallforce=0.0; // sum of wall forces over contacts [kcal/mol/A], outward on liquid
+  double SL_bathforce=0.0; // delivered bath recoil per time [kcal/mol/A]
+  double SL_pb_virial=0.0; // shell-virial pressure [Pa]
+  double SL_pb_wall=0.0;   // wall-force pressure [Pa]
   double SL_center[3]={0.0,0.0,0.0};   // bubble centre
   int numatoms; //number of atoms in the region
   double SL_radius;  // radius used to communicate wall and the bubble

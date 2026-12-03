@@ -11,6 +11,8 @@
 //  T1g  flux-weighted Maxwell gas at T_gas = T_wall (report, plus the expected sign):
 //       per-event target 1.5 kT -> net heat > 0 (gas cooled below the wall temperature),
 //       per-event target 2.0 kT -> net heat ~ 0 (mean KE of particles crossing a plane is 2 kT).
+//
+//  T2   recoil reservoir (recoiltime): identity at tau=0, momentum conservation, exponential release
 
 #include "tbsl_wall_bath.h"
 
@@ -20,6 +22,7 @@
 
 using LAMMPS_NS::TBSL::wall_frame_accommodate;
 using LAMMPS_NS::TBSL::WallBathEvent;
+using LAMMPS_NS::TBSL::recoil_deliver;
 
 static int nfail = 0, ncheck = 0;
 static void check(bool ok, const char *name, double a, double b)
@@ -124,6 +127,32 @@ int main()
       if (factor == 1.5) check(mq > 0.45 && mq < 0.55, "T1g 1.5kT cools gas by ~0.5kT/event", mq, 0.5);
       if (factor == 2.0) check(std::fabs(mq) < 5.0 * sq + 1e-3, "T1g 2.0kT zero net heat", mq, 0.0);
     }
+  }
+
+  {
+    // T2: recoil reservoir. tau<=0 is the identity; tau>0 conserves momentum to round-off for
+    // variable dt, releases a single impulse as exp(-t/tau), and caps the one-step delivery at
+    // impulse*dt/tau.
+    double pend = 0.0;
+    check(recoil_deliver(pend, 3.25, 2.0, 0.0) == 3.25 && pend == 0.0, "T2 tau=0 identity", pend, 0.0);
+    std::mt19937_64 r(99);
+    double sumin = 0.0, sumout = 0.0, maxfrac = 0.0; pend = 0.0;
+    const double tau = 5.0e4;
+    for (int i = 0; i < 400000; ++i) {
+      const double dt = 1.0 + 4.5 * ud(r);
+      const double imp = (ud(r) < 0.02) ? 1.0e5 * (ud(r) - 0.3) : 0.0;
+      const double before = pend + imp;
+      const double d = recoil_deliver(pend, imp, dt, tau);
+      sumin += imp; sumout += d;
+      if (before != 0.0) maxfrac = std::fmax(maxfrac, std::fabs(d / before) / (dt / tau));
+    }
+    check(std::fabs(sumin - sumout - pend) < 1e-9 * std::fabs(sumin), "T2 momentum conservation", sumout + pend, sumin);
+    check(maxfrac <= 1.0, "T2 delivered <= pending*dt/tau", maxfrac, 1.0);
+    pend = 0.0; double d0 = recoil_deliver(pend, 1.0, 2.0, tau), t = 2.0;
+    for (int i = 0; i < 24999; ++i) { recoil_deliver(pend, 0.0, 2.0, tau); t += 2.0; }
+    check(std::fabs(pend - std::exp(-t / tau)) < 1e-12, "T2 exponential release", pend, std::exp(-t / tau));
+    std::printf("T2 reservoir: in %.6e out %.6e pending %.6e, first-step fraction %.3e (dt/tau %.3e)\n", sumin,
+                sumout, pend, d0, 2.0 / tau);
   }
 
   std::printf("test_wall_bath: %d checks, %d failures\n", ncheck, nfail);

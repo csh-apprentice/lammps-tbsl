@@ -15,6 +15,9 @@
      recoil = m (1 - s) (w . rhat)                    radial momentum gas -> liquid
    Identity (exact for every event):
      0.5 m |v'|^2 - 0.5 m |v|^2 = -heat - recoil * U
+   i.e. the lab-frame kinetic energy the gas loses is the heat plus the work the
+   recoil does on the moving wall, which Keller-Miksis books as P_b dV once the
+   recoil is included in P_b ("coupling wallforce").
 ------------------------------------------------------------------------- */
 
 #ifndef LMP_TBSL_WALL_BATH_H
@@ -56,6 +59,25 @@ namespace TBSL {
     v[2] = uz + e.s * wz;
     e.dke_lab = 0.5 * m * (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) - ke_lab_old;
     return e;
+  }
+
+  // ---- delivery of the bath recoil to the liquid ----------------------------------------
+  // A bath event changes a particle's normal momentum within one timestep. Handing that
+  // impulse to the liquid in the same step makes P_b a train of one-step spikes
+  // recoil/(4 pi R^2 dt), which the acoustic term of Keller-Miksis, R/(rho c) dP_B/dt, turns
+  // into wall-speed jumps dP/(rho c); for an ensemble particle (g atoms arriving at once)
+  // these can reach Mach 1 in the liquid. With tau > 0 the impulse is put into a reservoir
+  // that is released as a first-order relaxation:
+  //   pending += impulse;  delivered = pending * (1 - exp(-dt/tau));  pending -= delivered
+  // Momentum is conserved exactly: sum(delivered) + pending == sum(impulse). tau <= 0
+  // reproduces the one-step delivery (pending stays 0).
+  inline double recoil_deliver(double &pending, double impulse, double dt, double tau)
+  {
+    if (!(tau > 0.0)) return impulse;
+    pending += impulse;
+    const double delivered = pending * (-std::expm1(-dt / tau));
+    pending -= delivered;
+    return delivered;
   }
 
 }    // namespace TBSL

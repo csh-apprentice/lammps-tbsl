@@ -54,10 +54,12 @@ FixWallMDHeatbath::FixWallMDHeatbath(LAMMPS *lmp, int narg, char **arg) :
 
   scalar_flag = 1;
   vector_flag = 1;
-  size_vector = 3;
+  size_vector = 3 + NDIAG;   // fx fy fz, then the TBSL coupling diagnostics (see header)
   global_freq = 1;
   extscalar = 1;
-  extvector = 1;
+  extvector = -1;   // wall-force vector extensive, coupling diagnostics intensive
+  extlist = new int[3 + NDIAG];
+  for (int k = 0; k < 3 + NDIAG; k++) extlist[k] = (k < 3) ? 1 : 0;
   energy_global_flag = 1;
   virial_global_flag = virial_peratom_flag = 1;
   respa_level_support = 1;
@@ -142,6 +144,12 @@ FixWallMDHeatbath::FixWallMDHeatbath(LAMMPS *lmp, int narg, char **arg) :
   // optional keywords (defaults reproduce the published code)
   liquid_heat_real = 0;
   bath_frame_wall = 0;
+  coupling = 0;
+  recoil_tau = 0.0;
+  recoil_pending = 0.0;
+  recoil_last = 0.0;
+  int tau_set = 0, pending_set = 0;
+  for (int k = 0; k < NDIAG; k++) diag[k] = 0.0;
   {
     int iarg = (style == MORSE) ? 16 : 15;
     while (iarg < narg) {
@@ -158,9 +166,29 @@ FixWallMDHeatbath::FixWallMDHeatbath(LAMMPS *lmp, int narg, char **arg) :
         if (strcmp(arg[iarg + 1], "lab") == 0) bath_frame_wall = 0;
         else if (strcmp(arg[iarg + 1], "wall") == 0) bath_frame_wall = 1;
         else error->all(FLERR, "Illegal fix wall/mdhb bathframe {}", arg[iarg + 1]);
+      } else if (strcmp(arg[iarg], "coupling") == 0) {
+        // pressure handed to Keller-Miksis: legacy = wall-shell virial, wallforce = force on the liquid per area
+        if (strcmp(arg[iarg + 1], "legacy") == 0) coupling = 0;
+        else if (strcmp(arg[iarg + 1], "wallforce") == 0) coupling = 1;
+        else error->all(FLERR, "Illegal fix wall/mdhb coupling {}", arg[iarg + 1]);
+      } else if (strcmp(arg[iarg], "recoiltime") == 0) {
+        recoil_tau = utils::numeric(FLERR, arg[iarg + 1], false, lmp);
+        if (recoil_tau < 0.0) error->all(FLERR, "fix wall/mdhb recoiltime must be >= 0");
+        tau_set = 1;
+      } else if (strcmp(arg[iarg], "recoilpending") == 0) {
+        recoil_pending = utils::numeric(FLERR, arg[iarg + 1], false, lmp);
+        pending_set = 1;
       } else error->all(FLERR, "Illegal fix wall/mdhb keyword {}", arg[iarg]);
       iarg += 2;
     }
+    if (coupling == 1 && !bath_frame_wall)
+      error->all(FLERR, "fix wall/mdhb coupling wallforce requires bathframe wall (the recoil is defined in the wall frame)");
+    if (coupling == 1 && mix_coeff != 0.0 && !tau_set)
+      error->all(FLERR, "fix wall/mdhb coupling wallforce with accommodation requires an explicit recoiltime");
+    if (recoil_tau > 0.0 && coupling != 1)
+      error->all(FLERR, "fix wall/mdhb recoiltime requires coupling wallforce");
+    if (pending_set && !(recoil_tau > 0.0))
+      error->all(FLERR, "fix wall/mdhb recoilpending requires recoiltime > 0");
   }
 
   if (cutoff <= 0.0) error->all(FLERR, "Fix wall/region cutoff <= 0.0");
@@ -183,6 +211,7 @@ FixWallMDHeatbath::~FixWallMDHeatbath()
 {
   delete[] idregion;
   delete[] Tblstr;
+  delete[] extlist;
 }
 
 /* ---------------------------------------------------------------------- */
@@ -358,6 +387,11 @@ void FixWallMDHeatbath::post_force(int vflag)
   double energy_loss=0.0;
   const double Uw = region->SL_vradius;   // radial velocity (A/fs) of the wall acting this step
   const double *rc = region->SL_center;   // bubble centre
+  double wallforce_local=0.0;   // sum of scalar wall force over contacts (outward on liquid)
+  double bathdp_local=0.0;      // bath recoil: radial momentum given to the liquid
+  double bathdke_local=0.0;     // lab-frame KE change of bath events
+  double bathwork_local=0.0;    // recoil * U of bath events (dKE = -Q - work per event)
+  double ncontact_local=0.0, napplied_local=0.0;   // first contacts, accommodated events
 
   int numlost=0; // lost particles in each thread
   int nghost=0;
@@ -438,6 +472,7 @@ void FixWallMDHeatbath::post_force(int vflag)
         ewall[2] -= fy;
         ewall[3] -= fz;
         ewall[0] += eng;
+        wallforce_local += fwall;   // outward force of gas on liquid, this contact
 
          //scale the velocity to match the B.C.
          // for restart, always skip the first step
@@ -453,10 +488,17 @@ void FixWallMDHeatbath::post_force(int vflag)
         invrr=1.0/rr;
 
         new_kienergy=3.0/2.0*KB*Tbl*NA/1e7;
+        ncontact_local += 1.0;
         if (bath_frame_wall) {
           const double rhat[3] = {rx*invrr, ry*invrr, rz*invrr};
           const TBSL::WallBathEvent be = TBSL::wall_frame_accommodate(av[i], rhat, Uw, am[i], mix_coeff, new_kienergy);
-          if (be.applied) energy_loss += be.heat*1e7/NA;
+          if (be.applied) {
+            napplied_local += 1.0;
+            energy_loss += be.heat*1e7/NA;
+            bathdp_local += be.recoil;
+            bathdke_local += be.dke_lab;
+            bathwork_local += be.recoil*Uw;
+          }
         } else {
         old_kienergy=1.0/2.0*am[i]*(av[i][0]*av[i][0]+av[i][1]*av[i][1]+av[i][2]*av[i][2]); 
       
@@ -472,6 +514,14 @@ void FixWallMDHeatbath::post_force(int vflag)
         av[i][0]*=vscale;
         av[i][1]*=vscale;
         av[i][2]*=vscale;
+        {
+          // diagnostics only (legacy coupling does not pass this momentum on)
+          const double dp = am[i]*(1.0-vscale)*(av[i][0]*rx+av[i][1]*ry+av[i][2]*rz)*invrr/vscale;
+          bathdp_local += dp;
+          bathdke_local += (vscale*vscale-1.0)*old_kienergy;
+          bathwork_local += dp*Uw;
+          if (mix_coeff != 0.0) napplied_local += 1.0;
+        }
         //utils::logmesg(lmp,"NEW FIX WALL HB DEBUG: vscale {} avx {} avy {} avz {}\n",vscale,av[i][0],av[i][1],av[i][2]);
         // TODO: This part may need to be modified
         }
@@ -566,6 +616,23 @@ void FixWallMDHeatbath::post_force(int vflag)
   MPI_Allreduce(pair_virial, pair_stress, 6, MPI_DOUBLE, MPI_SUM, world);
   MPI_Allreduce(kspace_virial, kspace_stress, 6, MPI_DOUBLE, MPI_SUM, world);
   MPI_Allreduce(ke_virial,ke_stress,6,MPI_DOUBLE,MPI_SUM,world);
+  {
+    double loc[6]={wallforce_local,bathdp_local,bathdke_local,bathwork_local,ncontact_local,napplied_local}, glob[6];
+    MPI_Allreduce(loc,glob,6,MPI_DOUBLE,MPI_SUM,world);
+    region->SL_coupling=coupling;
+    region->SL_wallforce=glob[0];
+    // impulse per step -> force: (g/mol A/fs)/fs / ftm2v = kcal/mol/A. With recoiltime > 0 the impulse is released
+    // over ~recoiltime (tbsl_wall_bath.h). setup() re-uses the last delivery and leaves the reservoir untouched.
+    double delivered;
+    if (recoil_tau > 0.0 && update->setupflag) delivered = recoil_last;
+    else {
+      delivered = TBSL::recoil_deliver(recoil_pending, glob[1], update->dt, recoil_tau);
+      recoil_last = delivered;
+    }
+    region->SL_bathforce=delivered/update->dt/force->ftm2v;
+    diag[2]=glob[0]; diag[3]=region->SL_bathforce; diag[4]=sumenergyloss; diag[5]=glob[2]*1e7/NA; diag[6]=glob[3]*1e7/NA;
+    diag[7]=glob[4]; diag[8]=glob[5]; diag[9]=recoil_pending; diag[10]=delivered*Uw*1e7/NA;
+  }
   // utils::logmesg(lmp,"In step {}, sumenergyloss is {}, Tblgas before update is {}\n",update->ntimestep,sumenergyloss,region->SL_Tblgas);
   fix_stress_sum=(fix_stress[0]+fix_stress[1]+fix_stress[2])*nktv2p;
   pair_stress_sum=(pair_stress[0]+pair_stress[1]+pair_stress[2])*nktv2p;
@@ -592,6 +659,7 @@ void FixWallMDHeatbath::post_force(int vflag)
   region->SL_Tblliquidold=Tblold;
   region->SL_Tblliquid=Tbl;
   region->prematch();
+  diag[0]=region->SL_pb_wall; diag[1]=region->SL_pb_virial;
   if(update->ntimestep>=1000)
   {
     region->sumdiffTbl+=(Tbl-Tblold);
@@ -641,6 +709,7 @@ double FixWallMDHeatbath::compute_vector(int n)
     MPI_Allreduce(ewall, ewall_all, 4, MPI_DOUBLE, MPI_SUM, world);
     eflag = 1;
   }
+  if (n >= 3) return diag[n - 3];
   return ewall_all[n + 1];
 }
 

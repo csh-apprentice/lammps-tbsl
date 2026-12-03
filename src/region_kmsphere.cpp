@@ -267,15 +267,20 @@ void RegKMSphere::shape_update()
   modify->addstep_compute_all(update->ntimestep+1);
   radius_in=radius-cutoff;
   volume=4.0*MY_PI/3.0*(radius*radius*radius-radius_in*radius_in*radius_in);
+  // legacy: P_b = nktv2p * [sum m|v|^2 + W_pair + sum f_wall d] / (3 V_shell)
+  SL_pb_virial=-stress/(3.0*volume)*101325;
+  // wallforce: P_b = nktv2p * [sum f_wall + recoil/dt] / (4 pi R^2), normal force per area on the liquid
+  SL_pb_wall=force->nktv2p*(SL_wallforce+SL_bathforce)/(4.0*MY_PI*radius*radius)*101325;
+  const double pb_now=(SL_coupling==1)?SL_pb_wall:SL_pb_virial;
   if(SL_restart)
   {
-    pb=-stress/(3.0*volume)*101325;
+    pb=pb_now;
     pB_old=pB_old_init;
   }
   else
   {
     pB_old=pB;
-    pb=-stress/(3.0*volume)*101325;
+    pb=pb_now;
   }
   // Gas-side shell pressure -> liquid-side wall pressure, in Pa. SLRK4 and
   // calf2 consume this liquid pressure and its history; do not apply the
