@@ -31,7 +31,7 @@ plt.rcParams.update(
 class CpuRun:
     label: str
     path: Path
-    cores: int
+    cores: int | None = None  # None: read from the log (required); a number is checked against the log
 
 
 @dataclass(frozen=True)
@@ -51,6 +51,25 @@ def format_hours(hours: float) -> str:
 
 def format_cpu_hours(cpu_hours: float) -> str:
     return f"{cpu_hours:,.1f}"
+
+
+def parse_ranks(path: Path) -> int | None:
+    """MPI ranks of the run from 'Loop time of ... on N procs'; None if the log has no such line."""
+    found = re.findall(r"Loop time of \S+ on (\d+) procs", path.read_text())
+    ranks = {int(value) for value in found}
+    if len(ranks) > 1:
+        raise ValueError(f"{path}: segments ran on different rank counts {sorted(ranks)}; account them separately")
+    return ranks.pop() if ranks else None
+
+
+def run_cores(run: "CpuRun") -> int:
+    logged = parse_ranks(run.path)
+    if run.cores is not None and logged is not None and run.cores != logged:
+        raise ValueError(f"{run.path}: configured {run.cores} cores but the log says {logged}")
+    cores = logged if logged is not None else run.cores
+    if cores is None:
+        raise ValueError(f"{run.path}: no 'Loop time ... on N procs' line; state the rank count explicitly")
+    return cores
 
 
 def parse_last_cpu_seconds(path: Path) -> tuple[int, float]:
@@ -151,14 +170,15 @@ def detailed_breakdown(rows: dict[str, dict[str, float]]) -> dict[str, float]:
     output = rows.get("Output", {}).get("pct_total", 0.0)
     bond = rows.get("Bond", {}).get("pct_total", 0.0)
     other_native = rows["Other"]["pct_total"]
-    modify_residual = modify_total - ioniz
+    # timer.cpp records Ioniz as a sub-interval of Pair (the IONIZATION stamp does not advance the reference time)
+    pair_residual = pair - ioniz
     other_collapsed = output + bond + other_native
     return {
-        "Pair": pair,
+        "Pair": pair_residual,
         "Ionization": ioniz,
         "Neigh": neigh,
         "Communication": comm,
-        "Modify": modify_residual,
+        "Modify": modify_total,
         "Other": other_collapsed,
     }
 
@@ -488,7 +508,7 @@ def main() -> None:
     ensure_dirs()
 
     cpu_runs = [
-        CpuRun("1e6", Path(data_path('1e6', 'boundary', 'run_1e6_01_08_alpha_1.lammps')), 128),
+        CpuRun("1e6", Path(data_path('1e6', 'boundary', 'run_1e6_01_08_alpha_1.lammps')), 2048),
         CpuRun("1e7", Path(data_path('1e7', 'run_1e7_01_07.lammps')), 2048),
         CpuRun("1e8", Path(data_path('1e8', 'run_1e8_full.lammps')), 2048),
     ]
@@ -501,8 +521,8 @@ def main() -> None:
             "path": os.path.relpath(run.path, DATA_ROOT),
             "seconds": cpu_seconds,
             "hours": hours,
-            "cores": run.cores,
-            "cpu_hours": hours * run.cores,
+            "cores": run_cores(run),
+            "cpu_hours": hours * run_cores(run),
         }
 
     timing_runs = {
