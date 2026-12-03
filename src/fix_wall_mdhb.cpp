@@ -150,6 +150,10 @@ FixWallMDHeatbath::FixWallMDHeatbath(LAMMPS *lmp, int narg, char **arg) :
   recoil_last = 0.0;
   int tau_set = 0, pending_set = 0;
   for (int k = 0; k < NDIAG; k++) diag[k] = 0.0;
+  for (int k = 0; k < 9; k++) led[k] = 0.0;
+  led_fprev = 0.0;
+  led_have_prev = 0;
+  step_energyshell = 0.0;
   {
     int iarg = (style == MORSE) ? 16 : 15;
     while (iarg < narg) {
@@ -429,6 +433,7 @@ void FixWallMDHeatbath::post_force(int vflag)
   // initilize ewall after region->prematch(),
   //   so a dynamic region can access last timestep values
 
+  eflag = 0;
   ewall[0] = ewall[1] = ewall[2] = ewall[3] = 0.0;
 
   for (i = 0; i < nlocal; i++)
@@ -646,6 +651,14 @@ void FixWallMDHeatbath::post_force(int vflag)
     region->SL_bathforce=delivered/update->dt/force->ftm2v;
     diag[2]=glob[0]; diag[3]=region->SL_bathforce; diag[4]=sumenergyloss; diag[5]=glob[2]*1e7/NA; diag[6]=glob[3]*1e7/NA;
     diag[7]=glob[4]; diag[8]=glob[5]; diag[9]=recoil_pending; diag[10]=delivered*Uw*1e7/NA;
+    // gas side of the ledger (J); setup() is not a step
+    if (!update->setupflag) {
+      const double f2j=1e7*force->ftm2v/NA;             // kcal/mol -> J (via g/mol A^2/fs^2)
+      const double dR=region->SL_radius-region->SL_lastradius;   // wall displacement that led to this step's contacts
+      if (led_have_prev) led[0]-=0.5*(led_fprev+glob[0])*dR*f2j;  // work of the wall on the gas, trapezoid in R
+      led_fprev=glob[0]; led_have_prev=1;
+      led[2]+=diag[6]; led[3]+=diag[10]; led[4]+=diag[5]; led[8]+=glob[5];
+    }
   }
   // utils::logmesg(lmp,"In step {}, sumenergyloss is {}, Tblgas before update is {}\n",update->ntimestep,sumenergyloss,region->SL_Tblgas);
   fix_stress_sum=(fix_stress[0]+fix_stress[1]+fix_stress[2])*nktv2p;
@@ -673,7 +686,13 @@ void FixWallMDHeatbath::post_force(int vflag)
   Tbl_update(region->SL_radius,region->SL_lastradius,region->SL_delta,region->SL_deltaold);
   region->SL_Tblliquidold=Tblold;
   region->SL_Tblliquid=Tbl;
+  const double R_old=region->SL_radius;
+  led[1]+=sumenergyloss; led[6]+=region->acousticenergy; led[7]+=step_energyshell/scalefactor;   // all terms Tbl_update() used
   region->prematch();
+  if (!update->setupflag)   // work of the pressure handed to Keller-Miksis over the wall step it produced
+    led[5]+=region->pb*4.0*MY_PI*R_old*R_old*(region->SL_radius-R_old)*1e-30;
+  for (int k=0; k<9; k++) diag[13+k]=led[k];
+  diag[22]=liquidenergy/scalefactor;
   diag[0]=region->SL_pb_wall; diag[1]=region->SL_pb_virial; diag[11]=region->SL_pb_volume; diag[12]=shell_ur;
   if(update->ntimestep>=1000)
   {
@@ -882,6 +901,7 @@ void FixWallMDHeatbath::Tbl_update(const double R, const double oldR, const doub
   double shellvolume=newvolume-oldvolume;
   //double shellvolume=4.0*MY_PI*(powint(stan_R,2)*stan_dR-powint(stan_R+stan_delta,2)*(stan_dR+stan_ddelta)); //positive in the start of collapse
   double energyshell=shellvolume*density*capacity*Tinfty;  
+  step_energyshell=energyshell;
   //energyshell=0.0;
   //double energyshell= 4.0*MY_PI*(R+delta)*(R+delta)*ddelta*density*capacity*Tinfty*1e-15;
   //energyshell-=4.0*MY_PI*R*R*dR*density*capacity*Tinfty*1e-15;

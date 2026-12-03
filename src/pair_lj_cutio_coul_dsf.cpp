@@ -80,6 +80,12 @@ PairLJCutIOCoulDSF::PairLJCutIOCoulDSF(LAMMPS *lmp) : Pair(lmp)
   single_enable = 0;
   pack_flag = 0;
 
+  // ionization ledger since the start of this process (compute pair): events, energy spent on thresholds (J),
+  // total kinetic energy removed (J)
+  nextra = 3;
+  pvector = new double[nextra];
+  for (int k = 0; k < nextra; k++) pvector[k] = 0.0;
+
 
 }
 
@@ -89,6 +95,7 @@ PairLJCutIOCoulDSF::~PairLJCutIOCoulDSF()
 {
   if (copymode) return;
 
+  delete[] pvector;
   delete[] activestr;
 
   if (allocated) {
@@ -693,6 +700,14 @@ void PairLJCutIOCoulDSF::ionization(double **v, double *q, int *label, double *m
       const double com = (m[i]/mass_sum)*v[i][d] + (m[j]/mass_sum)*v[j][d];
       vi[d] = com + scale * (v[i][d] - com);
       vj[d] = com + scale * (v[j][d] - com);
+    }
+    // ledger: a cross-rank event is counted half by each owner
+    const double share = (j < nlocal) ? 1.0 : 0.5;
+    pvector[0] += share;
+    pvector[1] += share * chi * 1.0e3 / MathConst::NA;
+    for (int d = 0; d < 3; ++d) {
+      pvector[2] += 0.5e7 * m[i] * (v[i][d]*v[i][d] - vi[d]*vi[d]) / MathConst::NA;
+      if (j < nlocal) pvector[2] += 0.5e7 * m[j] * (v[j][d]*v[j][d] - vj[d]*vj[d]) / MathConst::NA;
     }
     for (int d = 0; d < 3; ++d) v[i][d] = vi[d];
     if (target < nlocal) q[target] += 1.0;

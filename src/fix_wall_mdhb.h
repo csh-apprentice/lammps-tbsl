@@ -61,8 +61,16 @@ class FixWallMDHeatbath : public Fix {
   //   (kcal/mol/A), [8] heat Q gas->liquid (J), [9] bath dKE_lab (J), [10] bath recoil work recoil*U (J),
   //   [11] first contacts, [12] accommodated events, [13] undelivered recoil (g/mol A/fs), [14] work of delivered recoil (J),
   //   [15] P_b(volume) Pa, [16] wall-shell mean radial velocity (A/fs). All three pressures are written in every mode.
-  static constexpr int NDIAG = 13;
+  // ledger accumulated since the start of this process (J; add segments of a restarted run):
+  //   [17] work of the wall force on the gas, [18] heat gas->liquid, [19] recoil work at the events, [20] recoil work as
+  //   delivered, [21] kinetic energy change of the gas in bath events (= -[18]-[19]), [22] integral of the fed P_b dV,
+  //   [23] acoustic work charged to the layer, [24] layer boundary term, [25] accommodated events,
+  //   [26] current layer energy (with liquidheat real: [26]-initial = [18]+[23]+[24])
+  // Gas balance: d(KE + pair PE + wall PE) = [17] + [21] - ionization loss (compute pair, third component)
+  static constexpr int NDIAG = 23;
   double diag[NDIAG];
+  double led[9], led_fprev, step_energyshell;
+  int led_have_prev;
   double mix_coeff;  // weight parameter of heat bath condition and adiabatic condition, 1 refers to hb, 0 refers to adiabatic
 
 
