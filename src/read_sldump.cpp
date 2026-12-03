@@ -25,6 +25,7 @@
 #include "error.h"
 #include "irregular.h"
 #include "memory.h"
+#include "platform.h"
 #include "reader.h"
 #include "style_reader.h"       // IWYU pragma: keep
 #include "update.h"
@@ -166,6 +167,17 @@ void ReadSLDump::command(int narg, char **arg)
                    "  {} atoms added\n"
                    "  {} atoms after read\n",natoms_prev,nsnap_all,
                    npurge_all,nreplace_all,ntrim_all,nadd_all,atom->natoms);
+
+  // a continuation snapshot must restore every atom exactly once; a wrong nfile leaves the rest at their initial state
+  if (multiproc && me == 0) {
+    std::string next = files[currentfile];
+    next.replace(next.find('%'),1,fmt::format("{}",multiproc_nfile));
+    if (platform::file_is_readable(next))
+      error->one(FLERR,"More snapshot shards on disk than nfile {}: {} exists",multiproc_nfile,next);
+  }
+  if (replaceflag && !purgeflag && (nsnap_all != natoms_prev || nreplace_all != natoms_prev))
+    error->all(FLERR,"Snapshot holds {} atoms and restored {} of {}; check nfile and the snapshot",
+               nsnap_all,nreplace_all,natoms_prev);
 
   // for (int i = 0; i < atom->nlocal; i++)
   //     if (atom->mask[i]) {

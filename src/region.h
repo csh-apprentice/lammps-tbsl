@@ -76,6 +76,7 @@ class Region : protected Pointers {
   double SL_stress_volume=0.0; // shell stress with the shell-mean radial flow removed
   double SL_pb_volume=0.0; // shell pressure with the flow removed [Pa]
   double SL_pb_wall=0.0;   // wall-force pressure [Pa]
+  bigint SL_nintegrated=0;  // wall steps integrated by this process
   double SL_center[3]={0.0,0.0,0.0};   // bubble centre
   int numatoms; //number of atoms in the region
   double SL_radius;  // radius used to communicate wall and the bubble

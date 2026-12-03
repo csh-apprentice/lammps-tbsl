@@ -157,7 +157,11 @@ void RestartVerlet::setup(int flag)
   //force_clear();
   modify->setup_pre_force(vflag);
   //utils::logmesg(lmp,"In step {} SETUP debug3 !\n",update->ntimestep);
-  if (pair_compute_flag) force->pair->compute(eflag,vflag);
+  // the forces read from the checkpoint are complete (pair, wall and ghost contributions): do not add to them, and do
+  // not repeat the pair style's events. The first real evaluation happens in run().
+  // (gpu styles build their device lists in compute() and are left unchanged)
+  if (force->pair && !utils::strmatch(force->pair_style,"/gpu$")) force->pair->compute_dummy(eflag,vflag);
+  else if (pair_compute_flag) force->pair->compute(eflag,vflag);
   else if (force->pair) force->pair->compute_dummy(eflag,vflag);
 
   if (atom->molecular != Atom::ATOMIC) {
@@ -169,8 +173,7 @@ void RestartVerlet::setup(int flag)
 
   if (force->kspace) {
     force->kspace->setup();
-    if (kspace_compute_flag) force->kspace->compute(eflag,vflag);
-    else force->kspace->compute_dummy(eflag,vflag);
+    force->kspace->compute_dummy(eflag,vflag);
   }
   // for (int i = 0; i < atom->nlocal; i++)
   //     if (atom->mask[i]) {

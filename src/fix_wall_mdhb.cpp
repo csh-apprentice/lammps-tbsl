@@ -148,7 +148,8 @@ FixWallMDHeatbath::FixWallMDHeatbath(LAMMPS *lmp, int narg, char **arg) :
   recoil_tau = 0.0;
   recoil_pending = 0.0;
   recoil_last = 0.0;
-  int tau_set = 0, pending_set = 0;
+  int tau_set = 0;
+  pending_set = coupling_set = frame_set = heat_set = 0;
   for (int k = 0; k < NDIAG; k++) diag[k] = 0.0;
   for (int k = 0; k < 9; k++) led[k] = 0.0;
   led_fprev = 0.0;
@@ -159,6 +160,7 @@ FixWallMDHeatbath::FixWallMDHeatbath(LAMMPS *lmp, int narg, char **arg) :
     while (iarg < narg) {
       if (iarg + 2 > narg) utils::missing_cmd_args(FLERR, fmt::format("fix wall/mdhb {}", arg[iarg]), error);
       if (strcmp(arg[iarg], "liquidheat") == 0) {
+        heat_set = 1;
         // legacy: Q and the acoustic work enter the layer energy in real joules although that energy is built from
         //         g-scaled temperatures, so T_bl responds to them reduced by g
         // real:   both are multiplied by g first, so the layer energy balance holds in consistent units
@@ -166,11 +168,13 @@ FixWallMDHeatbath::FixWallMDHeatbath(LAMMPS *lmp, int narg, char **arg) :
         else if (strcmp(arg[iarg + 1], "real") == 0) liquid_heat_real = 1;
         else error->all(FLERR, "Illegal fix wall/mdhb liquidheat {}", arg[iarg + 1]);
       } else if (strcmp(arg[iarg], "bathframe") == 0) {
+        frame_set = 1;
         // frame in which the incident temperature T_i of the accommodation rule is measured
         if (strcmp(arg[iarg + 1], "lab") == 0) bath_frame_wall = 0;
         else if (strcmp(arg[iarg + 1], "wall") == 0) bath_frame_wall = 1;
         else error->all(FLERR, "Illegal fix wall/mdhb bathframe {}", arg[iarg + 1]);
       } else if (strcmp(arg[iarg], "coupling") == 0) {
+        coupling_set = 1;
         // pressure handed to Keller-Miksis
         //   wallforce: force on the liquid per area
         //   volume:    wall-shell average with the shell-mean radial flow removed from the kinetic part
@@ -324,7 +328,19 @@ void FixWallMDHeatbath::init()
 
 void FixWallMDHeatbath::setup(int vflag)
 {
-  //  utils::logmesg(lmp,"RESTART FLAG IS {}",region->SL_restart);
+  // guards for the manual-state restart protocol: every one of these would otherwise continue silently with a wrong state
+  if (region->SL_nintegrated > 0)
+    error->all(FLERR, "A second run in one process would reset the wall and liquid-layer state; continue from a "
+               "checkpoint in a new process");
+  const bool rverlet = (strcmp(update->integrate_style, "restartverlet") == 0);
+  if (region->SL_restart) {
+    if (!rverlet) error->all(FLERR, "Continuing with fix wall/mdhb requires run_style restartverlet");
+    if (!coupling_set || !frame_set || !heat_set)
+      error->all(FLERR, "Continuing with fix wall/mdhb requires explicit coupling, bathframe and liquidheat keywords");
+    if (recoil_tau > 0.0 && !pending_set)
+      error->all(FLERR, "Continuing with recoiltime > 0 requires recoilpending (f_wall[13] of the source run)");
+  } else if (rverlet)
+    error->all(FLERR, "run_style restartverlet requires a continued wall state (region kmsphere simulate_time > 0)");
   if (utils::strmatch(update->integrate_style, "^respa")) {
     //utils::logmesg(lmp,"Respa mode!");
     auto respa = dynamic_cast<Respa *>(update->integrate);

@@ -71,6 +71,7 @@ class FixWallMDHeatbath : public Fix {
   double diag[NDIAG];
   double led[9], led_fprev, step_energyshell;
   int led_have_prev;
+  int pending_set, coupling_set, frame_set, heat_set;   // keyword given explicitly
   double mix_coeff;  // weight parameter of heat bath condition and adiabatic condition, 1 refers to hb, 0 refers to adiabatic
 
 

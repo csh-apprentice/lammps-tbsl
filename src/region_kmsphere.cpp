@@ -153,6 +153,8 @@ void RegKMSphere::init()
   SL_steps=simulate_time*1e15;
   //utils::logmesg(lmp,"Shouldn't calll it ,multi times! \n");
   SL_restart=SL_steps>1e-6;
+  if (SL_restart && SL_nintegrated == 0 && std::fabs(pB_old_init)<1e-6)
+    error->all(FLERR,"Region kmsphere: a continued run needs the previous liquid-side wall pressure (last argument)");
   // SL_restart=true;
 
   // Theoty initialization
@@ -318,6 +320,7 @@ void RegKMSphere::shape_update()
   // These can ensure the consistency in restart but may cause two steps latency
   if (std::fabs(pB_old)>1e-6)
   {
+      SL_nintegrated++;
       //update the delta and radius
     switch (deltastyle) {
     case VARIABLE:
