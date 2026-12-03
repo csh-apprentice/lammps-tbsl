@@ -86,7 +86,7 @@ FixWallMDHeatbath::FixWallMDHeatbath(LAMMPS *lmp, int narg, char **arg) :
   if (style != COLLOID) dynamic_group_allow = 1;
 
   if (style == MORSE) {
-    if (narg != 16) error->all(FLERR, "Illegal fix wall/region command");
+    if (narg < 16) error->all(FLERR, "Illegal fix wall/mdhb command");
 
     epsilon = utils::numeric(FLERR, arg[5], false, lmp);
     alpha = utils::numeric(FLERR, arg[6], false, lmp);
@@ -113,7 +113,7 @@ FixWallMDHeatbath::FixWallMDHeatbath(LAMMPS *lmp, int narg, char **arg) :
     // shellkestressstr=utils::strdup(arg[17] + 2);
 
   } else {
-    if (narg != 15) error->all(FLERR, "Illegal fix wall/region command");
+    if (narg < 15) error->all(FLERR, "Illegal fix wall/mdhb command");
     epsilon = utils::numeric(FLERR, arg[5], false, lmp);
     sigma = utils::numeric(FLERR, arg[6], false, lmp);
     cutoff = utils::numeric(FLERR, arg[7], false, lmp);
@@ -136,6 +136,24 @@ FixWallMDHeatbath::FixWallMDHeatbath(LAMMPS *lmp, int narg, char **arg) :
     }
     // shellpressurestr=utils::strdup(arg[15] + 2);
     // shellkestressstr=utils::strdup(arg[16] + 2);
+  }
+
+  // optional keywords (defaults reproduce the published code)
+  liquid_heat_real = 0;
+  {
+    int iarg = (style == MORSE) ? 16 : 15;
+    while (iarg < narg) {
+      if (iarg + 2 > narg) utils::missing_cmd_args(FLERR, fmt::format("fix wall/mdhb {}", arg[iarg]), error);
+      if (strcmp(arg[iarg], "liquidheat") == 0) {
+        // legacy: Q and the acoustic work enter the layer energy in real joules although that energy is built from
+        //         g-scaled temperatures, so T_bl responds to them reduced by g
+        // real:   both are multiplied by g first, so the layer energy balance holds in consistent units
+        if (strcmp(arg[iarg + 1], "legacy") == 0) liquid_heat_real = 0;
+        else if (strcmp(arg[iarg + 1], "real") == 0) liquid_heat_real = 1;
+        else error->all(FLERR, "Illegal fix wall/mdhb liquidheat {}", arg[iarg + 1]);
+      } else error->all(FLERR, "Illegal fix wall/mdhb keyword {}", arg[iarg]);
+      iarg += 2;
+    }
   }
 
   if (cutoff <= 0.0) error->all(FLERR, "Fix wall/region cutoff <= 0.0");
@@ -771,6 +789,8 @@ void FixWallMDHeatbath::Tbl_update(const double R, const double oldR, const doub
   //utils::logmesg(lmp,"Energy Loss is {} \n",sumenergyloss);
   double old_liquidenergy=liquidenergy;
   //liquidenergy=liquidenergy+energyshell; // subtract the loss of the energy
+  if (liquid_heat_real) liquidenergy=liquidenergy+scalefactor*(sumenergyloss+region->acousticenergy)+energyshell;
+  else
   liquidenergy=liquidenergy+sumenergyloss+energyshell+region->acousticenergy; // subtract the loss of the energy
 
  
