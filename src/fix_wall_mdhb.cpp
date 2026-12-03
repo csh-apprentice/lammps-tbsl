@@ -12,6 +12,7 @@
 ------------------------------------------------------------------------- */
 
 #include "fix_wall_mdhb.h"
+#include "tbsl_wall_bath.h"
 
 #include "atom.h"
 #include "domain.h"
@@ -140,6 +141,7 @@ FixWallMDHeatbath::FixWallMDHeatbath(LAMMPS *lmp, int narg, char **arg) :
 
   // optional keywords (defaults reproduce the published code)
   liquid_heat_real = 0;
+  bath_frame_wall = 0;
   {
     int iarg = (style == MORSE) ? 16 : 15;
     while (iarg < narg) {
@@ -151,6 +153,11 @@ FixWallMDHeatbath::FixWallMDHeatbath(LAMMPS *lmp, int narg, char **arg) :
         if (strcmp(arg[iarg + 1], "legacy") == 0) liquid_heat_real = 0;
         else if (strcmp(arg[iarg + 1], "real") == 0) liquid_heat_real = 1;
         else error->all(FLERR, "Illegal fix wall/mdhb liquidheat {}", arg[iarg + 1]);
+      } else if (strcmp(arg[iarg], "bathframe") == 0) {
+        // frame in which the incident temperature T_i of the accommodation rule is measured
+        if (strcmp(arg[iarg + 1], "lab") == 0) bath_frame_wall = 0;
+        else if (strcmp(arg[iarg + 1], "wall") == 0) bath_frame_wall = 1;
+        else error->all(FLERR, "Illegal fix wall/mdhb bathframe {}", arg[iarg + 1]);
       } else error->all(FLERR, "Illegal fix wall/mdhb keyword {}", arg[iarg]);
       iarg += 2;
     }
@@ -349,6 +356,8 @@ void FixWallMDHeatbath::post_force(int vflag)
   double kspace_stress_sum=0.0;
   double ke_stress_sum=0.0;
   double energy_loss=0.0;
+  const double Uw = region->SL_vradius;   // radial velocity (A/fs) of the wall acting this step
+  const double *rc = region->SL_center;   // bubble centre
 
   int numlost=0; // lost particles in each thread
   int nghost=0;
@@ -432,17 +441,24 @@ void FixWallMDHeatbath::post_force(int vflag)
 
          //scale the velocity to match the B.C.
          // for restart, always skip the first step
-        if(tlast[i]!=update->ntimestep-1)
+        // bathframe wall: no event during setup(): atoms already inside the zone when a run starts did not cross
+        // into it during a timestep
+        if(tlast[i]!=update->ntimestep-1 && !(bath_frame_wall && update->setupflag))
         {
         // scaling the temperature in the first time of collision  
-        rx=x[i][0]-delx;
-        ry=x[i][1]-dely;
-        rz=x[i][2]-delz;
+        rx=x[i][0]-rc[0]-delx;
+        ry=x[i][1]-rc[1]-dely;
+        rz=x[i][2]-rc[2]-delz;
         rr=sqrt(rx*rx+ry*ry+rz*rz);
         invrr=1.0/rr;
 
-        old_kienergy=1.0/2.0*am[i]*(av[i][0]*av[i][0]+av[i][1]*av[i][1]+av[i][2]*av[i][2]); 
         new_kienergy=3.0/2.0*KB*Tbl*NA/1e7;
+        if (bath_frame_wall) {
+          const double rhat[3] = {rx*invrr, ry*invrr, rz*invrr};
+          const TBSL::WallBathEvent be = TBSL::wall_frame_accommodate(av[i], rhat, Uw, am[i], mix_coeff, new_kienergy);
+          if (be.applied) energy_loss += be.heat*1e7/NA;
+        } else {
+        old_kienergy=1.0/2.0*am[i]*(av[i][0]*av[i][0]+av[i][1]*av[i][1]+av[i][2]*av[i][2]); 
       
         //utils::logmesg(lmp,"OLD FIX WALL HB DEBUG: avx {} avy {} avz {} old energy {} new energy {}\n",av[i][0],av[i][1],av[i][2],old_kienergy,new_kienergy);
         //utils::logmesg(lmp,"FIX WALL HB DEBUG: ry {} rz {} dely {} delz {} rvy {} rvz {}\n",ry,rz,dely,delz,rvy,rvz);
@@ -458,6 +474,7 @@ void FixWallMDHeatbath::post_force(int vflag)
         av[i][2]*=vscale;
         //utils::logmesg(lmp,"NEW FIX WALL HB DEBUG: vscale {} avx {} avy {} avz {}\n",vscale,av[i][0],av[i][1],av[i][2]);
         // TODO: This part may need to be modified
+        }
         }
         //evflag=1;
         //vflag_global=1;

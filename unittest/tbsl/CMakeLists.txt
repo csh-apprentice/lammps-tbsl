@@ -19,6 +19,12 @@ target_link_libraries(tbsl_custom_restart_protocol PRIVATE lammps)
 add_executable(tbsl_review_probes review/probes.cpp)
 target_link_libraries(tbsl_review_probes PRIVATE lammps)
 
+# Header-only wall heat-bath arithmetic (src/tbsl_wall_bath.h); no LAMMPS instance needed.
+add_executable(test_wall_bath test_wall_bath.cpp)
+target_include_directories(test_wall_bath PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../src)
+add_test(NAME tbsl_wall_bath COMMAND test_wall_bath)
+set_tests_properties(tbsl_wall_bath PROPERTIES TIMEOUT 120)
+
 add_test(NAME tbsl_ionization_1rank COMMAND test_ionization_pair)
 set(tbsl_test_names tbsl_ionization_1rank)
 if(BUILD_MPI)

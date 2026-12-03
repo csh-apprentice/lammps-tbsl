@@ -48,6 +48,7 @@ class FixWallMDHeatbath : public Fix {
   double Tbl;     // the wall temperature
   double Tblold;   // the wall temperature of last frame
   int liquid_heat_real;    // keyword "liquidheat legacy|real": real = Q and acoustic work times g before entering the g-scaled layer energy
+  int bath_frame_wall;     // keyword "bathframe lab|wall": wall = accommodation rule applied to v - U rhat
   double mix_coeff;  // weight parameter of heat bath condition and adiabatic condition, 1 refers to hb, 0 refers to adiabatic
 
 

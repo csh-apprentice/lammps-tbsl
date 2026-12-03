@@ -68,6 +68,7 @@ class Region : protected Pointers {
   double pB_old;  //current pressure
   double pB;  //pressure of the current region (from outside), only ussed in SL mode
   double pb;  // pressure of the wall from inside
+  double SL_center[3]={0.0,0.0,0.0};   // bubble centre
   int numatoms; //number of atoms in the region
   double SL_radius;  // radius used to communicate wall and the bubble
   double SL_lastradius;  // radius in the last timestep

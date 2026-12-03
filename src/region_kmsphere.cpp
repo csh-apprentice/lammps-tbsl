@@ -40,6 +40,7 @@ RegKMSphere::RegKMSphere(LAMMPS *lmp, int narg, char **arg) :
   xc = xscale * utils::numeric(FLERR, arg[2], false, lmp);
   yc = yscale * utils::numeric(FLERR, arg[3], false, lmp);
   zc = zscale * utils::numeric(FLERR, arg[4], false, lmp);
+  SL_center[0]=xc; SL_center[1]=yc; SL_center[2]=zc;
   radius = xscale * utils::numeric(FLERR, arg[5], false, lmp);
   radiusold =xscale * utils::numeric(FLERR, arg[6], false, lmp);
   vradius = xscale * utils::numeric(FLERR, arg[7], false, lmp);
