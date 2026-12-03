@@ -135,7 +135,7 @@ void PairLJCutIOCoulDSF::compute(int eflag, int vflag)
   int newton_pair = force->newton_pair;
   double qqrd2e = force->qqrd2e; 
   double active= input->variable->compute_equal(activevar);
-  if(abs(active)<1e-4) return;
+  if(std::fabs(active)<1e-4) return;
   inum = list->inum;
   ilist = list->ilist;
   numneigh = list->numneigh;

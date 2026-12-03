@@ -308,7 +308,7 @@ void RegKMSphere::shape_update()
   SL_lastradius=radius;
   //utils::logmesg(lmp, "[shape update], In step {}, pressure is {}, pressureold is {}, SL restart is {}\n", update->ntimestep, pB, pB_old,SL_restart);
   // These can ensure the consistency in restart but may cause two steps latency
-  if (abs(pB_old)>1e-6)
+  if (std::fabs(pB_old)>1e-6)
   {
       //update the delta and radius
     switch (deltastyle) {
