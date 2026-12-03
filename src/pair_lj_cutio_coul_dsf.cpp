@@ -319,7 +319,7 @@ void PairLJCutIOCoulDSF::coeff(int narg, char **arg)
   scalefactor= utils::numeric(FLERR,arg[6+num_io],false,lmp);
     // Set Coulomb scaling factors (g = scalefactor)
   spair = scalefactor;                 // keeps pair energy/forces consistent
-  sself = std::pow(scalefactor, 4.0/3.0);  // keeps DSF self-energy consistent
+  sself = spair;                       // same prefactor: the DSF self term belongs to the same pair sum
 
   if (narg == 8+num_io) cut_lj_one = utils::numeric(FLERR,arg[7+num_io],false,lmp);
   //utils::logmesg(lmp,"DEBUG: 1 \n");
