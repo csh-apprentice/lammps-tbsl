@@ -197,6 +197,34 @@ void invariant_event(Vec boost, bool newton, double g = 1, bool full_list = fals
   near(kinetic(p) - kinetic(out), 40000*g/3, "ionization plus electron heating loss");
 }
 
+double coulomb_energy(double separation, double g)
+{
+  auto p = pair_at_boundary();
+  p[0].x = {{6 - 0.5*separation, 6, 6}};
+  p[1].x = {{6 + 0.5*separation, 6, 6}};
+  for (auto &a : p) { a.v = {{0, 0, 0}}; a.q = 1; a.mass *= g; }
+  Fixture f(p, true, {10000*g, 1e9*g}, g);
+  f.pair->compute(1, 0);
+  double total;
+  MPI_Allreduce(&f.pair->eng_coul, &total, 1, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
+  return total;
+}
+
+// The DSF self term carries the same ensemble prefactor as the pair term, and
+// the sum has the closed form 2*self + qqrd2e*(erfc(a r)/r - e_shift - r f_shift).
+void dsf_energy_scaling()
+{
+  const double a = 1.5, rc = 2.0, r = 0.8, C = 332.06371, rootpi = std::sqrt(M_PI);
+  const double fs = -(std::erfc(a*rc)/(rc*rc) + 2/rootpi*a*std::exp(-a*a*rc*rc)/rc);
+  const double es = std::erfc(a*rc)/rc - fs*rc;
+  const double self = -2*(es/2 + a/rootpi)*C;
+  const double pair = C*(std::erfc(a*r)/r - es - r*fs);
+  for (double g : {1.0, 8.0, 1000.0}) {
+    near(coulomb_energy(r, g)/g, self + pair, "two ions inside the cutoff", 1e-6);
+    near(coulomb_energy(6.0, g)/g, self, "isolated ions: self energy only", 1e-6);
+  }
+}
+
 void no_relative_motion()
 {
   auto p = pair_at_boundary();
@@ -419,6 +447,7 @@ int main(int argc, char **argv)
   run("full_list", [] { invariant_event({{3, -2, 1}}, true, 1, true); });
   run("full_list_newton_off", [] { invariant_event({{3, -2, 1}}, false, 1, true); });
   run("EP_scaling", [] { invariant_event({{3, -2, 1}}, true, 1000); });
+  run("DSF_energy_scaling", dsf_energy_scaling);
   run("stationary_particle", [] { invariant_event({{1, 0, 0}}, true); });
   run("no_relative_motion", no_relative_motion);
   run("threshold_edges", threshold_edges);

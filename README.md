@@ -42,19 +42,37 @@ The MD pressure $p_B$ is sampled from the atoms each timestep and fed back to th
 
 ### 2. Molecular Dynamics Heat Bath Wall — `fix wall/mdhb`
 
-A physically-motivated wall fix replacing the hard sphere boundary.  Atoms impinging on the bubble wall undergo **Maxwell–Boltzmann re-emission** with thermal accommodation coefficient $\alpha_t$:
+Atoms that enter the last `<cutoff>` before the bubble wall exchange heat with the liquid by **deterministic thermal accommodation** with coefficient $\alpha_t$ (the velocity is rescaled; its direction in the chosen frame is kept):
 
-- $\alpha_t = 1.0$: full thermalization (atom leaves at wall temperature $T_{bl}$)
-- $\alpha_t = 0.0$: specular reflection
+- $\alpha_t = 1.0$: the kinetic energy of the atom is set to that of $T_{bl}$
+- $\alpha_t = 0.0$: no exchange (reflection by the wall potential)
 - $0 < \alpha_t < 1$: partial accommodation
 
 Also applies a **Lennard-Jones 12-6 surface potential** for the liquid–gas interface.
 
 ```lammps
 fix wall all wall/mdhb km_sphere lj126 <epsilon_w> <sigma_w> <cutoff> \
-    <alpha_t> <scalefactor> <Cv_liquid> <cp_liquid> <T_inf> <T_blgas_init> <T_bl_init>
+    <alpha_t> <scalefactor> <Cv_liquid> <cp_liquid> <T_inf> <T_blgas_init> <T_bl_init> \
+    coupling wallforce bathframe wall liquidheat real recoiltime 10000
 fix_modify wall virial yes
 ```
+
+Optional keywords. **The defaults reproduce the published code**; production inputs should state all of them.
+
+| Keyword | Values (default first) | Meaning |
+| --- | --- | --- |
+| `coupling` | `legacy` | $P_b$ in Keller-Miksis: kinetic + virial stress of the shell next to the wall, laboratory velocities |
+| | `volume` | same shell, its mean radial flow removed from the kinetic part |
+| | `wallforce` | force of the gas on the wall per area, including the recoil of the heat bath |
+| `bathframe` | `lab`, `wall` | frame in which the accommodation rule is applied |
+| `recoiltime` | `0` (fs) | `wallforce` only: exponential delivery time of the bath recoil; required with $\alpha_t>0$ |
+| `recoilpending` | none | recoil momentum not delivered yet (`f_wall[13]` of the checkpoint row); required on restart |
+| `liquidheat` | `legacy`, `real` | `real`: heat and acoustic work enter the g-scaled layer energy multiplied by g |
+
+`wallforce` requires `bathframe wall`. All three pressures are computed in every mode (they drive Keller-Miksis only in their own mode), so one run compares the estimators: `f_wall[4]` wall force, `f_wall[5]` legacy, `f_wall[15]` volume.
+`volume` follows the layer average of Kim et al. (2008), which subtracts the local gas velocity; the same paper uses a hard wall, whereas the shell here includes the depleted soft Lennard-Jones layer, so `volume` and `legacy` read below the wall force.
+
+`f_wall[1-3]`: force on the wall, in components. `f_wall[4-26]`: pressures (4, 5, 15), wall force (6), recoil delivered (7) and pending (13), and the energy ledger in joules of the ensemble (17 wall work on the gas, 18 heat to the liquid, 19 recoil work, 20 recoil work delivered, 21 kinetic energy change by the bath, 22 $\int P_b\,dV$ fed to Keller-Miksis, 23 acoustic work, 24 layer boundary term, 26 layer energy). `compute ID all pair lj/cutio/coul/dsf` gives the number of ionizations, the threshold energy and the kinetic energy removed (J).
 
 ---
 
@@ -87,7 +105,7 @@ A GPU-accelerated variant `pair lj/cutio/coul/dsf/gpu` is available; see [GPU Ac
 
 ### 4. Restart Integrator — `run_style restartverlet`
 
-Standard LAMMPS restart reads positions and velocities but not forces, making the first half-step of the Velocity-Verlet integrator incorrect.  `restartverlet` fixes this by **skipping `force_clear()`** at step 0, preserving forces loaded from the dump file.  Use it together with `read_sldump`.
+Standard LAMMPS restart reads positions and velocities but not forces, making the first half-step of the Velocity-Verlet integrator incorrect.  `restartverlet` fixes this by **not recomputing forces** at step 0 and keeping the forces loaded from the dump file. `fix wall/mdhb` checks it: a continuation without it stops, as does a second integrating `run` in one process. Use it together with `read_sldump`. `tools/TBSL/restart/make_resume.py` writes the continuation input and checks the checkpoint.
 
 ```lammps
 run_style restartverlet
@@ -110,7 +128,7 @@ The `%` wildcard expands to the MPI rank index (0 … nfile-1).
 
 ### 6. Modified Initial Velocity Distribution — `velocity dist young`
 
-Samples initial velocities from a spatially non-uniform Maxwell-Boltzmann distribution that matches the theoretical temperature profile inside the bubble at the start of the simulation ($T_b(r)$ decays from bulk gas temperature to the wall temperature over boundary layer thickness $\delta$).
+Samples each velocity from the Maxwell-Boltzmann distribution at the local temperature (no net momentum, total thermal energy equal to the intended sum) that matches the theoretical temperature profile inside the bubble at the start of the simulation ($T_b(r)$ decays from bulk gas temperature to the wall temperature over boundary layer thickness $\delta$).
 
 ```lammps
 velocity all create <T_inf> <seed> dist young <Tb0> <Tbl> <A> <B> <eta> <R_in> <scalefactor>
