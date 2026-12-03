@@ -271,7 +271,9 @@ void RegKMSphere::shape_update()
   SL_pb_virial=-stress/(3.0*volume)*101325;
   // wallforce: P_b = nktv2p * [sum f_wall + recoil/dt] / (4 pi R^2), normal force per area on the liquid
   SL_pb_wall=force->nktv2p*(SL_wallforce+SL_bathforce)/(4.0*MY_PI*radius*radius)*101325;
-  const double pb_now=(SL_coupling==1)?SL_pb_wall:SL_pb_virial;
+  // volume: as legacy with m|v-u|^2, u the shell-mean radial velocity
+  SL_pb_volume=-SL_stress_volume/(3.0*volume)*101325;
+  const double pb_now=(SL_coupling==1)?SL_pb_wall:((SL_coupling==2)?SL_pb_volume:SL_pb_virial);
   if(SL_restart)
   {
     pb=pb_now;

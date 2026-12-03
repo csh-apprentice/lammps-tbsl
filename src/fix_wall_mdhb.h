@@ -49,8 +49,9 @@ class FixWallMDHeatbath : public Fix {
   double Tblold;   // the wall temperature of last frame
   int liquid_heat_real;    // keyword "liquidheat legacy|real": real = Q and acoustic work times g before entering the g-scaled layer energy
   int bath_frame_wall;     // keyword "bathframe lab|wall": wall = accommodation rule applied to v - U rhat
-  // keyword "coupling legacy|wallforce": pressure handed to Keller-Miksis
-  //   legacy    : trace of the wall-shell virial (published behaviour)
+  // keyword "coupling legacy|volume|wallforce": pressure handed to Keller-Miksis
+  //   legacy    : volume based, trace of the wall-shell virial with laboratory velocities (published behaviour)
+  //   volume    : volume based, same shell with the shell-mean radial flow removed from the kinetic part
   //   wallforce : (wall force + bath recoil) / area, the normal force per area the gas exerts on the liquid
   int coupling;
   double recoil_tau;       // keyword "recoiltime": relaxation time for handing the bath recoil to the liquid; 0 = same step
@@ -58,8 +59,9 @@ class FixWallMDHeatbath : public Fix {
   double recoil_last;      // recoil delivered at the last regular step (re-used in setup())
   // per-step diagnostics, f_wall[4...]: [4] P_b(wall) Pa, [5] P_b(virial) Pa, [6] F_wall, [7] F_bath delivered
   //   (kcal/mol/A), [8] heat Q gas->liquid (J), [9] bath dKE_lab (J), [10] bath recoil work recoil*U (J),
-  //   [11] first contacts, [12] accommodated events, [13] undelivered recoil (g/mol A/fs), [14] work of delivered recoil (J)
-  static constexpr int NDIAG = 11;
+  //   [11] first contacts, [12] accommodated events, [13] undelivered recoil (g/mol A/fs), [14] work of delivered recoil (J),
+  //   [15] P_b(volume) Pa, [16] wall-shell mean radial velocity (A/fs). All three pressures are written in every mode.
+  static constexpr int NDIAG = 13;
   double diag[NDIAG];
   double mix_coeff;  // weight parameter of heat bath condition and adiabatic condition, 1 refers to hb, 0 refers to adiabatic
 

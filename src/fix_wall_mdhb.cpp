@@ -167,9 +167,13 @@ FixWallMDHeatbath::FixWallMDHeatbath(LAMMPS *lmp, int narg, char **arg) :
         else if (strcmp(arg[iarg + 1], "wall") == 0) bath_frame_wall = 1;
         else error->all(FLERR, "Illegal fix wall/mdhb bathframe {}", arg[iarg + 1]);
       } else if (strcmp(arg[iarg], "coupling") == 0) {
-        // pressure handed to Keller-Miksis: legacy = wall-shell virial, wallforce = force on the liquid per area
+        // pressure handed to Keller-Miksis
+        //   wallforce: force on the liquid per area
+        //   volume:    wall-shell average with the shell-mean radial flow removed from the kinetic part
+        //   legacy:    wall-shell average with laboratory velocities (published code)
         if (strcmp(arg[iarg + 1], "legacy") == 0) coupling = 0;
         else if (strcmp(arg[iarg + 1], "wallforce") == 0) coupling = 1;
+        else if (strcmp(arg[iarg + 1], "volume") == 0) coupling = 2;
         else error->all(FLERR, "Illegal fix wall/mdhb coupling {}", arg[iarg + 1]);
       } else if (strcmp(arg[iarg], "recoiltime") == 0) {
         recoil_tau = utils::numeric(FLERR, arg[iarg + 1], false, lmp);
@@ -385,6 +389,7 @@ void FixWallMDHeatbath::post_force(int vflag)
   double kspace_stress_sum=0.0;
   double ke_stress_sum=0.0;
   double energy_loss=0.0;
+  double shell_ur=0.0, shell_mass=0.0;
   const double Uw = region->SL_vradius;   // radial velocity (A/fs) of the wall acting this step
   const double *rc = region->SL_center;   // bubble centre
   double wallforce_local=0.0;   // sum of scalar wall force over contacts (outward on liquid)
@@ -392,6 +397,7 @@ void FixWallMDHeatbath::post_force(int vflag)
   double bathdke_local=0.0;     // lab-frame KE change of bath events
   double bathwork_local=0.0;    // recoil * U of bath events (dKE = -Q - work per event)
   double ncontact_local=0.0, napplied_local=0.0;   // first contacts, accommodated events
+  double shellm_local=0.0, shellmvr_local=0.0;     // wall shell: mass, radial momentum (A/fs g/mol)
 
   int numlost=0; // lost particles in each thread
   int nghost=0;
@@ -575,6 +581,11 @@ void FixWallMDHeatbath::post_force(int vflag)
         ke_virial[4]+=mvv2e*rmass[i]*av[i][0]*av[i][2];
         ke_virial[5]+=mvv2e*rmass[i]*av[i][1]*av[i][2];
 
+        {
+          const double cx=x[i][0]-rc[0], cy=x[i][1]-rc[1], cz=x[i][2]-rc[2];
+          shellm_local+=rmass[i];
+          shellmvr_local+=rmass[i]*(av[i][0]*cx+av[i][1]*cy+av[i][2]*cz)/sqrt(cx*cx+cy*cy+cz*cz);
+        }
         numatoms++;
       }
     }
@@ -617,8 +628,11 @@ void FixWallMDHeatbath::post_force(int vflag)
   MPI_Allreduce(kspace_virial, kspace_stress, 6, MPI_DOUBLE, MPI_SUM, world);
   MPI_Allreduce(ke_virial,ke_stress,6,MPI_DOUBLE,MPI_SUM,world);
   {
-    double loc[6]={wallforce_local,bathdp_local,bathdke_local,bathwork_local,ncontact_local,napplied_local}, glob[6];
-    MPI_Allreduce(loc,glob,6,MPI_DOUBLE,MPI_SUM,world);
+    double loc[8]={wallforce_local,bathdp_local,bathdke_local,bathwork_local,ncontact_local,napplied_local,
+                   shellm_local,shellmvr_local}, glob[8];
+    MPI_Allreduce(loc,glob,8,MPI_DOUBLE,MPI_SUM,world);
+    shell_ur=(glob[6] > 0.0) ? glob[7]/glob[6] : 0.0;
+    shell_mass=glob[6];
     region->SL_coupling=coupling;
     region->SL_wallforce=glob[0];
     // impulse per step -> force: (g/mol A/fs)/fs / ftm2v = kcal/mol/A. With recoiltime > 0 the impulse is released
@@ -647,6 +661,7 @@ void FixWallMDHeatbath::post_force(int vflag)
   // utils::logmesg(lmp,"In step {}, read pair stress is {}, calculated pair stress sum is {}, read gas shell energy is {}, calculated gas shell energyis {}\n",update->ntimestep,shellstress, pair_stress_sum,readgasshellenergy,gasshellenergy);
   region->lost_partilces=sumlostparticles;
   region->stress=stress_all;
+  region->SL_stress_volume=stress_all-mvv2e*shell_mass*shell_ur*shell_ur*nktv2p;   // radial flow removed
   region->numatoms=sumnumatoms;
   region->SL_Tblgasold=region->SL_Tblgas;
   region->SL_Tblgas=gasshellenergy*1e7/(3.0/2.0*KB*NA*sumnumatoms);
@@ -659,7 +674,7 @@ void FixWallMDHeatbath::post_force(int vflag)
   region->SL_Tblliquidold=Tblold;
   region->SL_Tblliquid=Tbl;
   region->prematch();
-  diag[0]=region->SL_pb_wall; diag[1]=region->SL_pb_virial;
+  diag[0]=region->SL_pb_wall; diag[1]=region->SL_pb_virial; diag[11]=region->SL_pb_volume; diag[12]=shell_ur;
   if(update->ntimestep>=1000)
   {
     region->sumdiffTbl+=(Tbl-Tblold);
