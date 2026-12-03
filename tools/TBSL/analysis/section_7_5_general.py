@@ -14,7 +14,7 @@ from ._config import RESULTS_DIR, REPORTS_DIR, data_path, align_steps
 FIG_DIR = RESULTS_DIR
 TODO_DIR = REPORTS_DIR
 
-from .utils.parse_data import compute_pressure_from_virial_density, parse_ave_chunk_output, parse_global_output
+from .utils.parse_data import compute_pressure_from_virial_density, parse_ave_chunk_output, parse_global_output, mean_temperature, parse_temperature_output
 from .utils.sl_saha_emission import band_limited_emission_from_P_closed_form, compute_emission_from_lammps_number
 
 
@@ -143,7 +143,7 @@ def load_md_global_1e8() -> dict[str, np.ndarray]:
         "time_ns": time_fs * FS_TO_NS,
         "radius_um": radius_a * ANGSTROM_TO_UM,
         "wall_velocity_m_per_s": np.asarray(global_data["v_SLvradius"], dtype=float) * ANGSTROM_PER_FS_TO_M_PER_S,
-        "avg_temperature_k": np.asarray(global_data["Temp"], dtype=float) / scale_factor,
+        "avg_temperature_k": mean_temperature(global_data, data_path("1e8", "1e8_comdis_full_minN100_smooth.out"), scale_factor),
         "center_temperature_k": center_temperature_k,
         "tmin_idx": tmin_idx,
         "tmin_ns": time_fs[tmin_idx] * FS_TO_NS,
@@ -155,7 +155,7 @@ def load_md_global_1e8() -> dict[str, np.ndarray]:
 
 def load_md_radial_case(case: EmissionCase) -> dict[str, np.ndarray]:
     global_data, _ = parse_global_output(case.global_file)
-    dist_steps, radii, temp_values, _ = parse_ave_chunk_output(case.distribution_file, "temp")
+    dist_steps, radii, temp_values, _ = parse_temperature_output(case.distribution_file)
     _, _, density_mass_values, _ = parse_ave_chunk_output(case.distribution_file, "density/mass")
     _, _, density_number_values, _ = parse_ave_chunk_output(case.distribution_file, "density/number")
     _, _, virial_values, _ = parse_ave_chunk_output(case.distribution_file, "v_slvirial")
@@ -204,7 +204,7 @@ def load_md_radial_case(case: EmissionCase) -> dict[str, np.ndarray]:
 
 def load_emission_case(case: EmissionCase) -> dict[str, np.ndarray]:
     global_data, _ = parse_global_output(case.global_file)
-    dist_steps, radii, temp_values, _ = parse_ave_chunk_output(case.distribution_file, "temp")
+    dist_steps, radii, temp_values, _ = parse_temperature_output(case.distribution_file)
     _, _, density_number_values, _ = parse_ave_chunk_output(case.distribution_file, "density/number")
 
     global_steps = np.asarray(global_data["Step"], dtype=int)

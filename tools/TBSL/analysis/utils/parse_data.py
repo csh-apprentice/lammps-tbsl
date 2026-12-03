@@ -5,6 +5,7 @@ Malformed or truncated input is rejected; no missing frame is silently plotted.
 """
 from pathlib import Path
 import re
+import warnings
 
 import numpy as np
 
@@ -136,3 +137,35 @@ def compute_pressure_from_virial_density(virial_vals, number_density_vals, scale
     The paper recipes pass scalefactor=1 for EP stress and EP number density.
     """
     return -(np.asarray(virial_vals) * np.asarray(number_density_vals) * scalefactor) / 3.0
+
+
+def parse_temperature_output(filename, flow_removed=True):
+    """Temperature field in the units of ave/chunk 'temp', without the radial flow of each bin.
+
+    T = m <|v - u_r rhat|^2> / (3 k) = temp * (1 - <v_r>^2 / <v^2>), the printed definition. Apply to smoothed data:
+    with few particles per bin <v_r> is mostly noise. Files written before v_radial_velocity and v_speed_squared were
+    recorded fall back to the kinetic temperature with a warning.
+    """
+    steps, radii, temp, available = parse_ave_chunk_output(filename, 'temp')
+    if not flow_removed:
+        return steps, radii, temp, available
+    if 'v_radial_velocity' not in available or 'v_speed_squared' not in available:
+        warnings.warn(f'{filename}: no v_radial_velocity/v_speed_squared; using the kinetic temperature, which includes flow')
+        return steps, radii, temp, available
+    u = np.asarray(parse_ave_chunk_output(filename, 'v_radial_velocity')[2])
+    v2 = np.asarray(parse_ave_chunk_output(filename, 'v_speed_squared')[2])
+    keep = np.where(v2 > 0, 1.0 - np.divide(u*u, v2, out=np.zeros_like(v2), where=v2 > 0), 1.0)
+    return steps, radii, np.asarray(temp) * np.clip(keep, 0.0, 1.0), available
+
+
+def mean_temperature(global_data, distribution_file, scale_factor):
+    """Particle-mean temperature without flow on the thermo steps: thermo Temp times the thermal share of the profile."""
+    kinetic = np.asarray(global_data['Temp'], dtype=float) / scale_factor
+    steps, _, total, _ = parse_ave_chunk_output(distribution_file, 'temp')
+    _, _, thermal, available = parse_temperature_output(distribution_file)
+    if thermal is total or 'v_radial_velocity' not in available:
+        return kinetic
+    n = np.asarray(parse_ave_chunk_output(distribution_file, 'Ncount')[2])
+    share = (n*np.asarray(thermal)).sum(axis=1) / (n*np.asarray(total)).sum(axis=1)
+    thermo_steps = np.asarray(global_data['Step'], dtype=float)
+    return kinetic * np.interp(thermo_steps, np.asarray(steps, dtype=float), share)

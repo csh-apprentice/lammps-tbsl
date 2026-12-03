@@ -11,7 +11,7 @@ TODO_DIR = REPORTS_DIR
 OUTPUT_MARKDOWN = os.path.join(TODO_DIR, "section_7_4_table_values.md")
 
 
-from .utils.parse_data import parse_ave_chunk_output, parse_global_output
+from .utils.parse_data import parse_ave_chunk_output, parse_global_output, mean_temperature, parse_temperature_output
 
 
 PINFTY = 101325.0
@@ -47,14 +47,14 @@ def nearest_index(values: np.ndarray, target: float) -> int:
 
 def compute_case_metrics(case: TableCase) -> dict[str, float | str]:
     global_data, _ = parse_global_output(case.global_file)
-    _, _, temp_values, _ = parse_ave_chunk_output(case.distribution_file, "temp")
+    _, _, temp_values, _ = parse_temperature_output(case.distribution_file)
     _, _, ncount_values, _ = parse_ave_chunk_output(case.distribution_file, "Ncount")
     _, _, charge_values, _ = parse_ave_chunk_output(case.distribution_file, "v_slcharge")
 
     radius_a = np.asarray(global_data["v_SLradius"], dtype=float)
     radius_velocity_a_per_fs = np.asarray(global_data["v_SLvradius"], dtype=float)
     time_fs = np.asarray(global_data["Time"], dtype=float)
-    avg_temperature_raw = np.asarray(global_data["Temp"], dtype=float)
+    avg_temperature = mean_temperature(global_data, case.distribution_file, case.scale_factor)
     wall_pressure_pa = np.asarray(global_data["v_SLpb"], dtype=float)
 
     scale_factor = case.scale_factor
@@ -74,7 +74,7 @@ def compute_case_metrics(case: TableCase) -> dict[str, float | str]:
         "T_max_K": robust_tmax,
         "T_max_literal_K": literal_tmax,
         "f_ion_percent": ion_frac_percent,
-        "T_av_max_K": float(np.nanmax(avg_temperature_raw / scale_factor)),
+        "T_av_max_K": float(np.nanmax(avg_temperature)),
         "R_min_um": float(radius_a[radius_min_idx] * ANGSTROM_TO_UM),
         "v_W_max_m_per_s": float(np.nanmax(-radius_velocity_a_per_fs) * ANGSTROM_PER_FS_TO_M_PER_S),
         "p_W_c_GPa": float(wall_pressure_pa[pwc_idx] * PA_TO_GPA),
@@ -115,10 +115,10 @@ def render_markdown(rows: list[dict[str, float | str]]) -> str:
     lines.append("")
     lines.append("## Notes")
     lines.append("")
-    lines.append(f"- `T_max` in the main table is a robust local maximum: the maximum temperature over bins with `Ncount >= {int(ROBUST_TMAX_MIN_NCOUNT)}` in the smoothed radial distribution output, after EP scaling to physical particle number.")
+    lines.append(f"- `T_max` in the main table is a robust local maximum: the maximum flow-removed temperature over bins with `Ncount >= {int(ROBUST_TMAX_MIN_NCOUNT)}` ensemble particles in the smoothed radial distribution output.")
     lines.append("- This is intentionally stricter than the literal maximum, so singleton wall-bin spikes do not dominate the table statistic.")
     lines.append("- The heatmap plotting uses `vmax_q` only as a display cap; it does not define the scalar `T_max` used here.")
-    lines.append("- `T_av,max` is the maximum of the global `Temp` signal after the same EP scaling.")
+    lines.append("- `T_av,max` is the maximum particle-mean temperature with the radial flow of each bin removed (kinetic `Temp` where the radial file has no velocity moments).")
     lines.append("- `f_ion` is taken from the `comdis` charge field `v_slcharge` as `max_t sum_r(Ncount * v_slcharge) / N_ensem`, reported in percent.")
     lines.append("- In the current ionized runs this equals the retained total ionization fraction at the end of the run, and it is the same quantity plotted in Section 7.3 as the charge-sum percent.")
     lines.append("- A literal `q > 0` occupancy count is intentionally not used here, because in the smoothed `comdis` data it would overcount and drive most ionized cases to nearly `100%`.")

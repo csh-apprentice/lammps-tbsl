@@ -59,13 +59,13 @@ def shell_volumes_m3(radii_a, wall_radius_a=None):
     return 4 * np.pi / 3 * np.diff(edges ** 3) * 1e-30
 
 
-def smooth_block(step, names, block, minimum):
-    """Apply the historical center-outward keepbins algorithm to one block."""
+def smooth_block(step, names, block, minimum, start="outer"):
+    """Apply the keepbins algorithm to one block, grouping from the outermost populated shell inward by default."""
     if minimum <= 0:
         return block
     lines = ["# " + " ".join(names) + "\n", f"{step} {len(block)} {block[:, 2].sum():.16g}\n"]
     lines += [" ".join(f"{v:.16g}" for v in row) + "\n" for row in block]
-    result = smooth_ave_chunk_minN_keepbins(lines, minimum)
+    result = smooth_ave_chunk_minN_keepbins(lines, minimum, start)
     return np.asarray([[float(v) for v in line.split()] for line in result[2:]])
 
 
@@ -78,7 +78,7 @@ def evaluate(global_file, radial_file, ep_scale, temperature, smooth_min_count=0
     radii = None
     for step, names, raw in iter_ave_chunk_blocks(radial_file):
         index = int(align_steps(steps, [step])[0])
-        block = smooth_block(step, names, raw, smooth_min_count)
+        block = smooth_block(step, names, raw, smooth_min_count, "center" if temperature == "paper" else "outer")
         if radii is None:
             radii = block[:, 1].copy()
         elif block.shape[0] != radii.size or not np.allclose(block[:, 1], radii):

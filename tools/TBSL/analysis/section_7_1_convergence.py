@@ -13,7 +13,7 @@ from ._config import RESULTS_DIR, data_path, align_steps
 
 FIG_DIR = RESULTS_DIR
 
-from .utils.parse_data import compute_pressure_from_virial_density, parse_ave_chunk_output, parse_global_output
+from .utils.parse_data import compute_pressure_from_virial_density, parse_ave_chunk_output, parse_global_output, mean_temperature, parse_temperature_output
 
 PINFTY = 101325.0
 INITIAL_RADIUS_M = 4.5e-6
@@ -78,7 +78,7 @@ def save_current_figure(filename: str) -> None:
 
 def load_case(case: SweepCase) -> dict[str, np.ndarray]:
     global_data, _ = parse_global_output(case.global_file)
-    dist_steps, radii, temp_values, _ = parse_ave_chunk_output(case.distribution_file, "temp")
+    dist_steps, radii, temp_values, _ = parse_temperature_output(case.distribution_file)
     _, _, ncount_values, _ = parse_ave_chunk_output(case.distribution_file, "Ncount")
     _, _, density_mass_values, _ = parse_ave_chunk_output(case.distribution_file, "density/mass")
     _, _, density_number_values, _ = parse_ave_chunk_output(case.distribution_file, "density/number")
@@ -92,7 +92,7 @@ def load_case(case: SweepCase) -> dict[str, np.ndarray]:
     pressure_values = compute_pressure_from_virial_density(virial_values, density_number_values, 1.0) * ATM_TO_GPA
 
     radius_values = np.asarray(global_data["v_SLradius"]) * 1.0e-4
-    avg_temperature = np.asarray(global_data["Temp"]) / case.scale_factor
+    avg_temperature = mean_temperature(global_data, case.distribution_file, case.scale_factor)
     avg_pressure = np.asarray(global_data["v_pressbubble"]) * ATM_TO_GPA
     center_temperature = np.asarray(global_data["c_coretemp"]) / case.scale_factor
 

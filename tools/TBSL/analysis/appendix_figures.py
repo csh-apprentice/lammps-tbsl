@@ -15,7 +15,7 @@ from ._config import APPENDIX_DIR as CONFIG_APPENDIX_DIR, data_path, align_steps
 
 APPENDIX_DIR = CONFIG_APPENDIX_DIR
 
-from .utils.parse_data import compute_pressure_from_virial_density, parse_ave_chunk_output, parse_global_output
+from .utils.parse_data import compute_pressure_from_virial_density, parse_ave_chunk_output, parse_global_output, parse_temperature_output
 from .utils.plot_data import _auto_vmax_row_weighted_percentile, _auto_vmin_smallest_positive
 from .section_7_4_table import TableCase, compute_case_metrics
 from .utils.sl_saha_emission import band_limited_emission_from_P_closed_form, compute_emission_from_lammps_number
@@ -127,7 +127,7 @@ def annotate_panel_label(text: str) -> None:
 
 def load_case(case: AppendixCase) -> dict[str, np.ndarray]:
     global_data, _ = parse_global_output(case.global_file)
-    dist_steps, radii, temp_values, _ = parse_ave_chunk_output(case.distribution_file, "temp")
+    dist_steps, radii, temp_values, _ = parse_temperature_output(case.distribution_file)
     _, _, ncount_values, _ = parse_ave_chunk_output(case.distribution_file, "Ncount")
     _, _, density_mass_values, _ = parse_ave_chunk_output(case.distribution_file, "density/mass")
     _, _, density_number_values, _ = parse_ave_chunk_output(case.distribution_file, "density/number")

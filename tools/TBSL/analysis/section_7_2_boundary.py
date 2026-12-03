@@ -14,7 +14,7 @@ from ._config import RESULTS_DIR, data_path, align_steps
 
 FIG_DIR = RESULTS_DIR
 
-from .utils.parse_data import parse_ave_chunk_output, parse_global_output
+from .utils.parse_data import parse_ave_chunk_output, parse_global_output, mean_temperature, parse_temperature_output
 from .utils.plot_data import _auto_vmax_row_weighted_percentile, _auto_vmin_smallest_positive
 
 
@@ -90,7 +90,7 @@ def save_current_figure(filename: str) -> None:
 
 def load_case(case: BoundaryCase) -> dict[str, np.ndarray]:
     global_data, _ = parse_global_output(case.global_file)
-    dist_steps, radii, temp_values, _ = parse_ave_chunk_output(case.distribution_file, "temp")
+    dist_steps, radii, temp_values, _ = parse_temperature_output(case.distribution_file)
     _, _, ncount_values, _ = parse_ave_chunk_output(case.distribution_file, "Ncount")
 
     global_steps = np.asarray(global_data["Step"])
@@ -106,7 +106,7 @@ def load_case(case: BoundaryCase) -> dict[str, np.ndarray]:
         "global_time_ns": global_time * FS_TO_NS,
         "dist_time_ns": dist_time * FS_TO_NS,
         "relative_time_ns": (dist_time - tmin_fs) * FS_TO_NS,
-        "avg_temperature_k": np.asarray(global_data["Temp"]) / SCALE_FACTOR_1E6,
+        "avg_temperature_k": mean_temperature(global_data, case.distribution_file, SCALE_FACTOR_1E6),
         "center_temperature_k": np.asarray(global_data["c_coretemp"]) / SCALE_FACTOR_1E6,
         "wall_temperature_k": np.asarray(global_data["v_SLTwall"]),
         "radius_um": radius * ANGSTROM_TO_UM,

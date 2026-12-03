@@ -80,10 +80,11 @@ Use `--input-map replacements.json` to replace particular historical inputs:
 Replacement paths are absolute or relative to `--data-root`. The **historical
 recipes retain their original case definitions**, including EP counts, gas,
 R0=4.5 micrometers, alpha values, plotting windows and performance core counts
-(128, 2048, 2048). Use matching revised cases; mapping a 10^4 run into a 10^6
+(2048 for each). Use matching revised cases; mapping a 10^4 run into a 10^6
 recipe would apply the wrong scaling. Use the single-run evaluator below for
-other EP counts. The performance recipe's historical core counts must be
-updated explicitly if the job allocation changes.
+other EP counts. The performance recipe reads the rank count from
+the `Loop time ... on N procs` line and stops if it contradicts the configured one;
+`Ioniz` is a sub-interval of `Pair` and is subtracted from it.
 
 The original preprocessing programs are available under
 [utils/postprocess/](utils/postprocess/). For example:
@@ -92,10 +93,13 @@ The original preprocessing programs are available under
 python3 tools/TBSL/analysis/utils/postprocess/smooth_ave_chunk_minN_keepbins.py --help
 ```
 
-Always write a distinct output file. The paper's keepbins smoother groups from
-the center outward, retains original `Ncount`, averages intensive quantities
-with particle weights, and averages densities with shell volumes. A final
-wall group can contain fewer than 100 EPs. See
+Always write a distinct output file. The keepbins smoother groups from
+the outermost populated shell inward (`--start center` reproduces earlier
+outputs), retains original `Ncount`, averages intensive quantities with particle
+weights, and averages densities with shell volumes. The last group, now at the
+center, can contain fewer than 100 EPs. Temperatures have the radial flow of each
+bin removed when the radial file holds `v_radial_velocity` and `v_speed_squared`;
+older files fall back to the kinetic temperature with a warning. See
 [data_preprocessing_notes.md](docs/data_preprocessing_notes.md).
 
 ## Evaluate a new run, including the COM pilot

@@ -15,7 +15,8 @@ os.environ.setdefault("XDG_CACHE_HOME", str(ROOT / ".cache"))
 from tools.TBSL.analysis._config import align_steps
 from tools.TBSL.analysis.evaluate import emission_fields, evaluate, shell_volumes_m3, smooth_block
 from tools.TBSL.analysis.section_7_4_table import TableCase, compute_case_metrics
-from tools.TBSL.analysis.utils.parse_data import iter_ave_chunk_blocks, parse_ave_chunk_output, parse_global_output
+from tools.TBSL.analysis.utils.parse_data import iter_ave_chunk_blocks, mean_temperature, parse_ave_chunk_output, parse_global_output, parse_temperature_output
+from tools.TBSL.analysis import performance_analysis as performance
 from tools.TBSL.analysis.utils import sl_saha_emission as saha
 
 
@@ -135,7 +136,7 @@ class AnalysisChecks(unittest.TestCase):
         volumes = 4*np.pi/3*np.diff(np.arange(5.)**3)
         counts = np.array([10., 30., 70., 5.])
         block = np.column_stack((np.arange(1,5), centers, counts, [100,200,400,900], [0,.1,.2,.3], 2*counts/volumes, counts/volumes))
-        smoothed = smooth_block(0, names, block, 100)
+        smoothed = smooth_block(0, names, block, 100, "center")
         np.testing.assert_array_equal(smoothed[:,:3], block[:,:3])
         np.testing.assert_allclose(np.dot(smoothed[:,4], counts), np.dot(block[:,4], counts), rtol=3e-6)
         np.testing.assert_allclose(smoothed[:,5:] .T @ volumes, block[:,5:].T @ volumes, rtol=3e-6)
@@ -185,6 +186,52 @@ class AnalysisChecks(unittest.TestCase):
         radial = self.write_temporary("# Chunk Coord1 Ncount temp density/number\n0 2 200\n1 .5 100 300 .01\n2 1.5 100 300 .01\n")
         with self.assertRaises(KeyError):
             evaluate(global_file, radial, 1., "radial-flow")
+
+    def _chunk_file(self, rows):
+        names = ["Chunk", "Coord1", "Ncount", "temp", "v_radial_velocity", "v_speed_squared"]
+        text = "# fix\n# Timestep Number-of-chunks Total-count\n# " + " ".join(names) + "\n"
+        text += f"0 {len(rows)} {sum(r[2] for r in rows)}\n"
+        return self.write_temporary(text + "\n".join(" ".join(map(str, r)) for r in rows) + "\n")
+
+    def test_temperature_field_removes_radial_flow(self):
+        # bin 1: pure flow share 0.25; bin 2: no flow; bin 3: empty
+        path = self._chunk_file([(1, 1., 100, 800., 1., 4.), (2, 2., 300, 500., 0., 4.), (3, 3., 0, 0., 0., 0.)])
+        field = parse_temperature_output(path)[2][0]
+        np.testing.assert_allclose(field, [600., 500., 0.])
+        mean = mean_temperature({"Temp": [575. * 2], "Step": [0]}, path, 2.0)
+        np.testing.assert_allclose(mean, [(100*600 + 300*500) / 400])
+
+    def test_temperature_field_warns_without_velocity_moments(self):
+        path = self.write_temporary("# Chunk Coord1 Ncount temp\n0 1 10\n1 1.0 10 300.0\n")
+        with self.assertWarns(UserWarning):
+            self.assertEqual(parse_temperature_output(path)[2][0, 0], 300.0)
+
+    def test_smoothing_groups_from_the_wall_inward(self):
+        names = ["Chunk", "Coord1", "Ncount", "temp"]
+        block = np.array([[1, .5, 30, 100.], [2, 1.5, 80, 200.], [3, 2.5, 90, 300.], [4, 3.5, 20, 400.]])
+        outer = smooth_block(0, names, block, 100, "outer")[:, 3]
+        center = smooth_block(0, names, block, 100, "center")[:, 3]
+        np.testing.assert_allclose(outer[2:], (90*300 + 20*400) / 110, rtol=1e-5)
+        np.testing.assert_allclose(outer[:2], (30*100 + 80*200) / 110, rtol=1e-5)
+        np.testing.assert_allclose(center[2:], (90*300 + 20*400) / 110, rtol=1e-5)
+        block[3, 2] = 120
+        np.testing.assert_allclose(smooth_block(0, names, block, 100, "outer")[3, 3], 400.)
+        np.testing.assert_allclose(smooth_block(0, names, block, 100, "center")[2:, 3], (90*300 + 120*400) / 210, rtol=1e-5)
+
+    def test_ionization_time_is_part_of_pair_time(self):
+        rows = {k: {"pct_total": v} for k, v in dict(Pair=34.6, Ioniz=20.8, Neigh=3., Comm=14.1, Modify=47.4, Other=.9).items()}
+        out = performance.detailed_breakdown(rows)
+        self.assertAlmostEqual(out["Pair"], 13.8)
+        self.assertAlmostEqual(out["Modify"], 47.4)
+        self.assertAlmostEqual(sum(out.values()), 100.0)
+
+    def test_core_count_comes_from_the_log(self):
+        path = self.write_temporary("Loop time of 27638 on 2048 procs for 10 steps with 100 atoms\n")
+        self.assertEqual(performance.run_cores(performance.CpuRun("x", path)), 2048)
+        with self.assertRaises(ValueError):
+            performance.run_cores(performance.CpuRun("x", path, 128))
+        with self.assertRaises(ValueError):
+            performance.run_cores(performance.CpuRun("x", self.write_temporary("no footer\n")))
 
 
 if __name__ == "__main__":

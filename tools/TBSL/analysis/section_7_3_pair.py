@@ -14,7 +14,7 @@ from ._config import RESULTS_DIR, data_path, align_steps
 
 FIG_DIR = RESULTS_DIR
 
-from .utils.parse_data import parse_ave_chunk_output, parse_global_output
+from .utils.parse_data import parse_ave_chunk_output, parse_global_output, mean_temperature, parse_temperature_output
 from .utils.plot_data import _auto_vmax_row_weighted_percentile, _auto_vmin_smallest_positive
 from .utils.sl_saha_emission import band_limited_emission_from_P_closed_form, compute_emission_from_lammps_number
 
@@ -99,7 +99,7 @@ def save_current_figure(filename: str) -> None:
 
 def load_case(case: PairCase) -> dict[str, np.ndarray]:
     global_data, _ = parse_global_output(case.global_file)
-    dist_steps, radii, temp_values, _ = parse_ave_chunk_output(case.distribution_file, "temp")
+    dist_steps, radii, temp_values, _ = parse_temperature_output(case.distribution_file)
     _, _, ncount_values, _ = parse_ave_chunk_output(case.distribution_file, "Ncount")
     _, _, charge_values, _ = parse_ave_chunk_output(case.distribution_file, "v_slcharge")
     _, _, density_number_values, _ = parse_ave_chunk_output(case.distribution_file, "density/number")
@@ -129,7 +129,7 @@ def load_case(case: PairCase) -> dict[str, np.ndarray]:
     return {
         "global_time_ns": global_time_fs * FS_TO_NS,
         "dist_time_ns": dist_time_fs * FS_TO_NS,
-        "avg_temperature_k": np.asarray(global_data["Temp"]) / SCALE_FACTOR_1E6,
+        "avg_temperature_k": mean_temperature(global_data, case.distribution_file, SCALE_FACTOR_1E6),
         "center_temperature_k": np.asarray(global_data["c_coretemp"]) / SCALE_FACTOR_1E6,
         "radius_um": np.asarray(global_data["v_SLradius"]) * ANGSTROM_TO_UM,
         "mapped_radius_um": np.asarray(global_data["v_SLradius"])[step_indices] * ANGSTROM_TO_UM,

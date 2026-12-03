@@ -146,7 +146,10 @@ def smooth_group_apply(
                 row[col] = mean_vals[col]
 
 
-def smooth_ave_chunk_minN_keepbins(lines: List[str], min_N: int) -> List[str]:
+def smooth_ave_chunk_minN_keepbins(lines: List[str], min_N: int, start: str = "outer") -> List[str]:
+    """start: 'outer' groups from the outermost populated shell inward (manuscript rule), 'center' outward."""
+    if start not in ("outer", "center"):
+        raise ValueError("start must be 'outer' or 'center'")
     out_lines: List[str] = []
     i = 0
     n = len(lines)
@@ -248,22 +251,23 @@ def smooth_ave_chunk_minN_keepbins(lines: List[str], min_N: int) -> List[str]:
             )
         else:
             # Valid region: [0 .. last_nonzero_idx]
-            idx = 0
             n_valid = last_nonzero_idx + 1
+            order = list(range(n_valid)) if start == "center" else list(range(n_valid - 1, -1, -1))
+            pos = 0
 
-            while idx < n_valid:
+            while pos < n_valid:
                 group_indices = []
                 N_acc = 0.0
 
                 # Always include at least one bin
-                while idx < n_valid and (N_acc < min_N or len(group_indices) == 0):
-                    group_indices.append(idx)
-                    N_acc += chunk_rows[idx][2]
-                    idx += 1
+                while pos < n_valid:
+                    group_indices.append(order[pos])
+                    N_acc += chunk_rows[order[pos]][2]
+                    pos += 1
                     if N_acc >= min_N:
                         break
 
-                # If we reached n_valid with N_acc < min_N, we still accept
+                # If the last group has N_acc < min_N, we still accept
                 smooth_group_apply(
                     new_rows,
                     group_indices,
@@ -321,6 +325,8 @@ def main():
         required=True,
         help="Minimum number of particles per effective bin",
     )
+    parser.add_argument("--start", choices=("outer", "center"), default="outer",
+                        help="Where grouping starts (default outer: outermost populated shell inward)")
     args = parser.parse_args()
 
     if args.min_N < 1:
@@ -339,7 +345,7 @@ def main():
     with open(in_path, "r") as f:
         lines = f.readlines()
 
-    smoothed_lines = smooth_ave_chunk_minN_keepbins(lines, args.min_N)
+    smoothed_lines = smooth_ave_chunk_minN_keepbins(lines, args.min_N, args.start)
 
     with open(out_path, "w") as f:
         f.writelines(smoothed_lines)
