@@ -166,7 +166,7 @@ void RegKMSphere::init()
   update_t=tstart+simulate_time;    // standard unit
 
   th_Tinfty=300.0;
-  th_k1=0.598;
+  th_k1=SL_kliquid;  // 0.598 unless fix wall/mdhb liquidk is given (published code: 0.598; manuscript and MATLAB: 0.61)
   th_mygamma=5.0/3.0;
   th_A=2.682e-5;
   th_B=1.346e-2;
@@ -696,6 +696,7 @@ double RegKMSphere::caldelta(double update_t, double update_radius,double update
 
 void RegKMSphere::theroy_SLRK4()
 {
+  th_k1 = SL_kliquid;   // fix wall/mdhb is created after this region
   double h=(update->dt*1e-15/force->femtosecond);
   //double current_t=(tstart+update->ntimestep*update->dt)*1e-15/force->femtosecond;
   double update_eta=0.0;

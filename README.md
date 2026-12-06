@@ -53,7 +53,7 @@ Also applies a **Lennard-Jones 12-6 surface potential** for the liquid–gas int
 ```lammps
 fix wall all wall/mdhb km_sphere lj126 <epsilon_w> <sigma_w> <cutoff> \
     <alpha_t> <scalefactor> <Cv_liquid> <cp_liquid> <T_inf> <T_blgas_init> <T_bl_init> \
-    coupling wallforce bathframe wall liquidheat real recoiltime 10000
+    coupling wallforce bathframe wall liquidheat real recoiltime 10000 liquidk 0.61
 fix_modify wall virial yes
 ```
 
@@ -68,6 +68,7 @@ Optional keywords. **The defaults reproduce the published code**; production inp
 | `recoiltime` | `0` (fs) | `wallforce` only: exponential delivery time of the bath recoil; required with $\alpha_t>0$ |
 | `recoilpending` | none | recoil momentum not delivered yet (`f_wall[13]` of the checkpoint row); required on restart |
 | `liquidheat` | `legacy`, `real` | `real`: heat and acoustic work enter the g-scaled layer energy multiplied by g |
+| `liquidk` | `0.598` (W/(m K)) | liquid thermal conductivity $k_l$ of the in-code continuum solver; with a numeric $\delta$ in `region kmsphere` the liquid layer uses that solver's $\delta$, so $k_l$ changes the trajectory. Manuscript and MATLAB solver: `0.61` |
 
 `wallforce` requires `bathframe wall`. All three pressures are computed in every mode (they drive Keller-Miksis only in their own mode), so one run compares the estimators: `f_wall[4]` wall force, `f_wall[5]` legacy, `f_wall[15]` volume.
 `volume` follows the layer average of Kim et al. (2008), which subtracts the local gas velocity; the same paper uses a hard wall, whereas the shell here includes the depleted soft Lennard-Jones layer, so `volume` and `legacy` read below the wall force.

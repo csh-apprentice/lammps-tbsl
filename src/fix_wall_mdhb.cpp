@@ -149,7 +149,7 @@ FixWallMDHeatbath::FixWallMDHeatbath(LAMMPS *lmp, int narg, char **arg) :
   recoil_pending = 0.0;
   recoil_last = 0.0;
   int tau_set = 0;
-  pending_set = coupling_set = frame_set = heat_set = 0;
+  pending_set = coupling_set = frame_set = heat_set = kliquid_set = 0;
   for (int k = 0; k < NDIAG; k++) diag[k] = 0.0;
   for (int k = 0; k < 9; k++) led[k] = 0.0;
   led_fprev = 0.0;
@@ -187,6 +187,12 @@ FixWallMDHeatbath::FixWallMDHeatbath(LAMMPS *lmp, int narg, char **arg) :
         recoil_tau = utils::numeric(FLERR, arg[iarg + 1], false, lmp);
         if (recoil_tau < 0.0) error->all(FLERR, "fix wall/mdhb recoiltime must be >= 0");
         tau_set = 1;
+      } else if (strcmp(arg[iarg], "liquidk") == 0) {
+        // liquid thermal conductivity k_l of the continuum solver whose delta the liquid layer uses (AUTO delta)
+        // published code: 0.598 (default); manuscript and MATLAB solver: 0.61
+        region->SL_kliquid = utils::numeric(FLERR, arg[iarg + 1], false, lmp);
+        if (!(region->SL_kliquid > 0.0)) error->all(FLERR, "fix wall/mdhb liquidk must be > 0");
+        kliquid_set = 1;
       } else if (strcmp(arg[iarg], "recoilpending") == 0) {
         recoil_pending = utils::numeric(FLERR, arg[iarg + 1], false, lmp);
         pending_set = 1;
@@ -335,8 +341,8 @@ void FixWallMDHeatbath::setup(int vflag)
   const bool rverlet = (strcmp(update->integrate_style, "restartverlet") == 0);
   if (region->SL_restart) {
     if (!rverlet) error->all(FLERR, "Continuing with fix wall/mdhb requires run_style restartverlet");
-    if (!coupling_set || !frame_set || !heat_set)
-      error->all(FLERR, "Continuing with fix wall/mdhb requires explicit coupling, bathframe and liquidheat keywords");
+    if (!coupling_set || !frame_set || !heat_set || !kliquid_set)
+      error->all(FLERR, "Continuing with fix wall/mdhb requires explicit coupling, bathframe, liquidheat and liquidk keywords");
     if (recoil_tau > 0.0 && !pending_set)
       error->all(FLERR, "Continuing with recoiltime > 0 requires recoilpending (f_wall[13] of the source run)");
   } else if (rverlet)

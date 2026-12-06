@@ -121,7 +121,7 @@ def build(text, row, snapshot, shards, timeout=None, run=None):
             shift = 1 if words[5] == 'morse' else 0
             replace_slot(words, 14 + shift, r['Tblgas'])
             replace_slot(words, 15 + shift, r['Tbl'])
-            for key in ('coupling', 'bathframe', 'liquidheat'):
+            for key in ('coupling', 'bathframe', 'liquidheat', 'liquidk'):
                 if key not in words:
                     fail('fix wall/mdhb has no {} keyword; state the model explicitly in the source input'.format(key))
             if 'recoilpending' in words:
