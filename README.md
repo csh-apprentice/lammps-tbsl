@@ -68,7 +68,7 @@ Optional keywords. **The defaults reproduce the published code**; production inp
 | `recoiltime` | `0` (fs) | `wallforce` only: exponential delivery time of the bath recoil; required with $\alpha_t>0$ |
 | `recoilpending` | none | recoil momentum not delivered yet (`f_wall[13]` of the checkpoint row); required on restart |
 | `liquidheat` | `legacy`, `real` | `real`: heat and acoustic work enter the g-scaled layer energy multiplied by g |
-| `liquidk` | `0.598` (W/(m K)) | liquid thermal conductivity $k_l$ of the in-code continuum solver; with a numeric $\delta$ in `region kmsphere` the liquid layer uses that solver's $\delta$, so $k_l$ changes the trajectory. Manuscript and MATLAB solver: `0.61` |
+| `liquidk` | `0.598` (W/(m K)) | liquid thermal conductivity $k_l$ of the in-code continuum solver; with a numeric $\delta$ in `region kmsphere` the liquid layer uses that solver's $\delta$, so $k_l$ changes the trajectory. Manuscript and MATLAB solver: `0.61`. It also sets the liquid thermal diffusivity of the $\delta$ equations to $a_l = k_l/(\rho_l c_p)$ with the fix's liquid density and heat capacity (1000, 4180); the `region kmsphere` diffusivity argument must equal that value (checked to 1e-10), e.g. `variable alpha1 equal 0.61/(1000*4180)` |
 
 `wallforce` requires `bathframe wall`. All three pressures are computed in every mode (they drive Keller-Miksis only in their own mode), so one run compares the estimators: `f_wall[4]` wall force, `f_wall[5]` legacy, `f_wall[15]` volume.
 `volume` follows the layer average of Kim et al. (2008), which subtracts the local gas velocity; the same paper uses a hard wall, whereas the shell here includes the depleted soft Lennard-Jones layer, so `volume` and `legacy` read below the wall force.

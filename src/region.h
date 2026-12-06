@@ -78,6 +78,8 @@ class Region : protected Pointers {
   double SL_pb_wall=0.0;   // wall-force pressure [Pa]
   bigint SL_nintegrated=0;  // wall steps integrated by this process
   double SL_kliquid=0.598;  // liquid thermal conductivity k_l [W/(m K)] of the in-code continuum; set by fix wall/mdhb liquidk
+  double SL_aliquid=0.0;    // liquid thermal diffusivity a_l [m^2/s] used by the delta equations; region argument, or
+                            // k_l/(rho_l c_p) when fix wall/mdhb liquidk is given (rho_l, c_p: the fix's liquid-layer arguments)
   double SL_center[3]={0.0,0.0,0.0};   // bubble centre
   int numatoms; //number of atoms in the region
   double SL_radius;  // radius used to communicate wall and the bubble

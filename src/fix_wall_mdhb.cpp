@@ -193,6 +193,13 @@ FixWallMDHeatbath::FixWallMDHeatbath(LAMMPS *lmp, int narg, char **arg) :
         region->SL_kliquid = utils::numeric(FLERR, arg[iarg + 1], false, lmp);
         if (!(region->SL_kliquid > 0.0)) error->all(FLERR, "fix wall/mdhb liquidk must be > 0");
         kliquid_set = 1;
+        // one set of liquid thermal properties: a_l = k_l/(rho_l c_p) with the density and heat capacity of the liquid layer.
+        // The region's diffusivity argument must already equal it, so an input cannot silently carry a different value.
+        const double a_l = region->SL_kliquid / (density * capacity);
+        if (fabs(region->SL_aliquid - a_l) > 1.0e-10 * a_l)
+          error->all(FLERR, "fix wall/mdhb liquidk {}: the region's liquid diffusivity {} differs from k_l/(rho_l c_p) = {:.15g} "
+                     "(rho_l {}, c_p {}); set the region argument to that value", region->SL_kliquid, region->SL_aliquid, a_l, density, capacity);
+        region->SL_aliquid = a_l;
       } else if (strcmp(arg[iarg], "recoilpending") == 0) {
         recoil_pending = utils::numeric(FLERR, arg[iarg + 1], false, lmp);
         pending_set = 1;
