@@ -1,21 +1,22 @@
 {
-  "scope": "Core corrections 2026-12-03 (wall coupling, bath frame, heat scaling, initialization, ledger, restart). Source hashes, not toolchain-dependent binary hashes.",
+  "scope": "Core corrections 2026-12-03 (wall coupling, bath frame, heat scaling, initialization, ledger, restart, liquid conductivity liquidk). Source hashes, not toolchain-dependent binary hashes.",
   "sha256": {
     "src/pair_lj_cutio_coul_dsf.cpp": "b8545a39c5c2f27bb27f53cc268cd2aaeaf14ccac1573977ad19f66be5d27c11",
     "src/pair_lj_cutio_coul_dsf.h": "da732dcc492d4ca28039411477e1cac28c84bd9edd3bb7f7953268f0351ab8b7",
     "src/GPU/pair_lj_cutio_coul_dsf_gpu.cpp": "f367acebd083e314c3bd8dec05b27cf082c49abc950c0e0d0880daf47abf7b71",
     "src/read_sldump.cpp": "a9db37bdb73bc67afb975ec264a41c4a76eb0fbab37561640f3a51bfdc491026",
     "src/restartverlet.cpp": "61dbdc276408ac57aa1c96948e12048eeac30c03e83281911347979e48356493",
-    "src/fix_wall_mdhb.cpp": "7d28219cd62d38b327d5edb913fa9a029e4cb22e900515451c45c7c86ba8baa0",
-    "src/region_kmsphere.cpp": "b2f53e7a031e207dfcf733c12c01bc8fb6a5a310c94fa8fcc2dad283d3950b45",
+    "src/fix_wall_mdhb.cpp": "0394d4b6fe3b3e7147fded086fd2668244433f1e31de2b665c9bbb9872018ada",
+    "src/region_kmsphere.cpp": "501af2fc20a8f75422d3396833bdc3b36b9a6e1b8caa944e130ee5368cbcd76e",
     "unittest/tbsl/test_ionization_pair.cpp": "b4f3f0081070dd0ae3d3d0c1b15a7f35b484be71d258cd459f9f775e5718b633",
     "unittest/tbsl/review/probes.cpp": "bd87f310c221f5d566af8b15f761eec18a38bd9e2d63b95b35fc4a2b0c6faf88",
     "unittest/tbsl/review/custom_restart/protocol.cpp": "3b9b8eb6188474ccd3ab49a52b28230b0a6a7dac4450241ce92e62c97a565a74",
-    "src/fix_wall_mdhb.h": "84990564facae25d9d652c434a93d01fe49ade32520870dd0648c82844779ebc",
-    "src/region.h": "1f47bc5aac544e6191b86e28af8b56d1811618ac43bdbae58977e15e31399c9f",
+    "src/fix_wall_mdhb.h": "0ea1344a8dd52a505432d6476a8a60280c46a04987f6bd675501b5ab80fdcb43",
+    "src/region.h": "6aa29bc22c263cc6e3571a6451c2d46e9c755e6a9ff50a4615ab685ac6cd28f8",
     "src/tbsl_wall_bath.h": "ef00be672332749089fb1119d09baf7b08718eae8c9287551a9b4a63169c547b",
     "src/velocity.cpp": "e203e489f0b7a8c27a29ea4685914afc075fddc65bc8ac122bcfb1f8f1269cc3",
     "unittest/tbsl/test_wall_bath.cpp": "f9a5c918344314236199141e59bc08b348c016fc60668ced88ca926334636157",
-    "tools/TBSL/restart/make_resume.py": "f9b00541d3821192f7e99d678c0a69e8d7edd51a3a55b03a9e458cba250ce2d3"
+    "tools/TBSL/restart/make_resume.py": "aceced8eb62956aa5493b36f328faf2f0bdd1aa52916d1a4a8e43257984723a0",
+    "README.md": "8c540a9297c1afa76bf1552de736ffab2d096d2888939ef5d232cbeb99f6e4dc"
   }
 }
