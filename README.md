@@ -169,10 +169,12 @@ git clone https://github.com/csh-apprentice/lammps-tbsl.git
 cd lammps-tbsl
 mkdir build && cd build
 cmake ../cmake -DCMAKE_BUILD_TYPE=Release -DBUILD_MPI=yes \
-      -DPKG_KSPACE=yes -DPKG_EXTRA-PAIR=yes
+      -DPKG_MOLECULE=yes -DPKG_KSPACE=yes -DPKG_EXTRA-PAIR=yes
 make -j$(nproc)
 # binary: build/lmp
 ```
+
+`MOLECULE` is required: all inputs use `atom_style full`.
 
 Tested on: GCC 11, OpenMPI 4.1, LAMMPS Aug 2023 base.
 
@@ -181,7 +183,7 @@ Tested on: GCC 11, OpenMPI 4.1, LAMMPS Aug 2023 base.
 ```bash
 mkdir build-gpu && cd build-gpu
 cmake ../cmake -DCMAKE_BUILD_TYPE=Release -DBUILD_MPI=yes \
-      -DPKG_KSPACE=yes -DPKG_EXTRA-PAIR=yes \
+      -DPKG_MOLECULE=yes -DPKG_KSPACE=yes -DPKG_EXTRA-PAIR=yes \
       -DPKG_GPU=yes -DGPU_API=cuda -DGPU_ARCH=sm_86
 make -j$(nproc)
 # binary: build-gpu/lmp_gpu
