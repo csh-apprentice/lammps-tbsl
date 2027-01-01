@@ -1,9 +1,11 @@
 # LAMMPS-TBSL
 
-**LAMMPS-TBSL** is a fork of [LAMMPS](https://www.lammps.org) (August 2023 stable release) extended with custom components for **single-bubble sonoluminescence (SBSL)** simulations.  It couples a classical MD interior (ensemble of argon atoms) to a continuum Keller-Miksis bubble-wall ODE, enabling ab-initio-quality predictions of bubble dynamics, ionization, and thermal emission.
+**LAMMPS-TBSL** is a fork of [LAMMPS](https://www.lammps.org) (August 2023 stable release) extended with custom components for **single-bubble sonoluminescence (SBSL)** simulations.  It couples a classical MD interior (ensemble of argon atoms) to a continuum Keller-Miksis bubble-wall ODE, for studies of bubble dynamics, ionization, and an estimate of the thermal emission.
 
 > This code was used to produce the results in:  
-> *Shihan Cheng et al., "Molecular Dynamics Simulation of Single-Bubble Sonoluminescence", Journal of Chemical Physics (submitted)*
+> *Shihan Cheng and David A. B. Hyde, "A Scalable Time-Based Molecular Dynamics Approach for Simulating Single-Bubble Sonoluminescence", submitted to the Journal of Computational Physics (revised version)*
+>
+> The inputs of the revised manuscript are in [examples/TBSL/jcp_revision](examples/TBSL/jcp_revision/README.md).
 
 ---
 
@@ -15,7 +17,7 @@ The core of the simulation.  A spherical boundary whose radius evolves in real-t
 
 $$\left(1 - \frac{\dot{R}}{c_l}\right) R\ddot{R} + \frac{3}{2}\dot{R}^2\left(1 - \frac{\dot{R}}{3c_l}\right) = \frac{1}{\rho_l}\left(1 + \frac{\dot{R}}{c_l}\right)\left[p_B - P_\infty(t)\right] + \frac{R}{\rho_l c_l}\dot{p}_B$$
 
-The MD pressure $p_B$ is sampled from the atoms each timestep and fed back to the ODE integrator (4th-order Runge-Kutta).  A thermal boundary-layer ODE for the liquid temperature $T_{bl}$ and its thickness $\delta$ runs alongside.
+The gas pressure $p_B$ at the wall (`coupling wallforce`: the force of the gas on the wall per unit area) is evaluated each timestep and fed back to the ODE integrator (4th-order Runge-Kutta).  A thermal boundary-layer ODE for the liquid temperature $T_{bl}$ and its thickness $\delta$ runs alongside.
 
 **Thermo observables** (all accessible via `variable NAME equal func(all, km_sphere)`):
 
@@ -57,7 +59,7 @@ fix wall all wall/mdhb km_sphere lj126 <epsilon_w> <sigma_w> <cutoff> \
 fix_modify wall virial yes
 ```
 
-Optional keywords. **The defaults reproduce the published code**; production inputs should state all of them.
+Optional keywords. **The defaults reproduce the code of the original submission, not the revised manuscript**; production inputs should state all of them.
 
 | Keyword | Values (default first) | Meaning |
 | --- | --- | --- |
@@ -143,13 +145,16 @@ Real argon bubbles contain $N_\text{real} \sim 10^{10}$ atoms.  Direct simulatio
 
 | Quantity | Scaling | Rationale |
 |---|---|---|
-| Mass | $\times\, \text{sf}$ | preserve bulk density |
-| LJ $\varepsilon$ | $\times\, \text{sf}$ | preserve pressure |
+| Mass | $\times\, \text{sf}$ | same bulk mass density |
+| LJ $\varepsilon$ | $\times\, \text{sf}$ | same pressure at equal density and temperature |
 | Ionization thresholds | $\times\, \text{sf}$ | preserve energy per real atom |
-| LJ $\sigma$, cutoff | $\times\, \text{sf}^{1/3}$ | preserve number density |
-| Coulomb cutoff (fullrange) | $\times\, \text{sf}^{1/2}$ | preserve long-range screening |
+| LJ $\sigma$, cutoff | $\times\, \text{sf}^{1/3}$ | same packing fraction |
+| Ionization radius (full range) | $\times\, \text{sf}^{1/2}$ | same rate of ionizing encounters in the dilute limit |
 
 where $\text{sf} = N_\text{real} / N_\text{ensem}$.
+
+The scaling does **not** preserve collision frequencies or transport (mean free path, heat conduction), so results with heat
+exchange at the wall depend on $N_\text{ensem}$; see Sections 5.5 and 7.1 of the manuscript.
 
 ---
 
@@ -273,7 +278,7 @@ cd test_1e4
 sbatch run_1e4_alpha1_shortio.sh
 ```
 
-Expected results (α_t = 1, N = 10⁴, Ar bubble, R₀ = 4.5 µm):
+Expected results of this tutorial run with the settings of the original submission (α_t = 1, N = 10⁴, Ar bubble, R₀ = 4.5 µm):
 
 | Observable | Value |
 |---|---|
@@ -348,6 +353,9 @@ recipes are in [tools/TBSL/analysis](tools/TBSL/analysis/README.md). They read
 existing output, support configurable input/output paths, and record input
 and source hashes. Start with `python3 tools/TBSL/analysis/run.py --list`.
 
+`tools/TBSL/analysis/thermal_averages.py` computes the temperatures of the revised manuscript (radial flow subtracted;
+volume- and particle-weighted averages) from the output of a run.
+
 ## Repository Layout
 
 ```
@@ -367,7 +375,8 @@ src/
   ... (standard LAMMPS source)
 
 examples/TBSL/
-  in.simulation_1e6_alpha_*     Production input scripts (1e6 particles)
+  jcp_revision/                 Production inputs of the revised manuscript
+  in.simulation_1e6_alpha_*     Input scripts of the original submission (1e6 particles)
   RESTART_TUTORIAL.md           Step-by-step restart guide
   history/                      All historical input scripts
 
@@ -408,4 +417,4 @@ If you use this code, please cite the LAMMPS paper and our work:
 }
 ```
 
-*(TBSL paper citation will be added upon publication)*
+Cheng, S. and Hyde, D. A. B., *A Scalable Time-Based Molecular Dynamics Approach for Simulating Single-Bubble Sonoluminescence*, submitted to the Journal of Computational Physics. *(The full citation will be added upon publication.)*
